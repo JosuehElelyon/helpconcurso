@@ -66,6 +66,7 @@ r.patch('/conta', ah(async (req, res) => {
     bancaPreferida: z.string().trim().optional().default('').refine((v) => !v || BANCA[v], 'Banca inválida.'),
     dataProva: z.string().trim().optional().default('').refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Data inválida.'),
     metaDiaria: z.coerce.number().int().min(0).max(500).optional().nullable(),
+    assinaturaRecorrente: z.boolean().optional(),
   }), req.body);
   res.json(await Contas.atualizarPerfil(req.user, b));
 }));
@@ -125,15 +126,26 @@ r.post('/avatar', avatarLimit, uploader([{ name: 'avatar', maxCount: 1 }], { max
 r.delete('/avatar', ah(async (req, res) => res.json(await Contas.trocarAvatar(req.user.id, null, null))));
 
 // ---------- Planos ----------
-r.get('/planos', ah(async (req, res) => res.json({ planos: catalogoPlanos(), atual: planoDoUsuario(req.user).id })));
+r.get('/planos', ah(async (req, res) => res.json({
+  planos: catalogoPlanos(),
+  atual: planoDoUsuario(req.user).id,
+  descontoEstrelas: Pagamentos.descontoEstrelasConfig(req.user),
+})));
 
-// Pedido de upgrade: com gateway Pix (Mercado Pago) ou confirmação manual pelo admin
+// Pedido de upgrade: Pix ou cartão salvo (Mercado Pago), com desconto opcional por estrelas
 r.get('/conta/upgrade', ah(async (req, res) => {
   res.json({ pedido: await Contas.obterPedidoUpgrade(req.user.id) });
 }));
 r.post('/conta/upgrade', ah(async (req, res) => {
-  const b = parseBody(z.object({ plano: z.enum(['essencial', 'aprovacao']), periodicidade: z.enum(['mensal', 'anual']) }), req.body);
-  res.status(201).json(await Contas.pedirUpgrade(req.user, b.plano, b.periodicidade));
+  const b = parseBody(z.object({
+    plano: z.enum(['essencial', 'aprovacao']),
+    periodicidade: z.enum(['mensal', 'anual']),
+    usarEstrelas: z.boolean().optional().default(false),
+    metodoPagamento: z.enum(['pix', 'cartao']).optional().default('pix'),
+    cartaoId: z.string().uuid().optional().nullable(),
+    cardToken: z.string().trim().min(4).max(200).optional().nullable(),
+  }), req.body);
+  res.status(201).json(await Contas.pedirUpgrade(req.user, b.plano, b.periodicidade, b));
 }));
 r.delete('/conta/upgrade', ah(async (req, res) => {
   res.json(await Contas.cancelarUpgrade(req.user));

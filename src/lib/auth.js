@@ -31,7 +31,9 @@ export async function loadUser(req, _res, next) {
       const u = await one(
         `SELECT id, name, email, role, email_verified_at, sessao_versao, stars_total, stars_balance,
                 plano, plano_ate, avatar_url, termos_versao, telefone, concurso_alvo, banca_preferida,
-                data_prova, meta_diaria, approved_contribs, rejected_contribs, created_at
+                data_prova, meta_diaria, approved_contribs, rejected_contribs,
+                assinatura_recorrente, assinatura_periodicidade, assinatura_falhas, assinatura_ultimo_erro,
+                created_at
          FROM users WHERE id=$1`,
         [sub]
       );

@@ -63,7 +63,7 @@ export async function decidirPedido(id, acao, admin) {
   const p = await planosRepo.pedidoPendente(id);
   if (!p) throw new HttpError(404, 'Pedido não encontrado ou já decidido.');
   if (acao === 'recusar') {
-    await planosRepo.decidirPedido(p.id, 'recusado', admin.id);
+    await planosRepo.recusarComEstorno(p.id, admin.id);
     return { ok: true };
   }
   const u = await planosRepo.ativarPlano(p.user_id, p.plano, p.periodicidade);

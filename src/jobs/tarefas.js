@@ -3,3 +3,4 @@
 import '../services/provas.js';
 import '../services/feedback.js';
 import '../services/knowledge.js';
+import '../services/pagamentos.js';

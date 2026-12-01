@@ -415,9 +415,25 @@ function exibirModalPix(ped) {
 function ligarContaEPlanos() {
   on('#confirmUpgrade', 'click', async (e) => {
     const plano = e.currentTarget.dataset.plano;
+    const usarEstrelas = Boolean(document.getElementById('chkUsarEstrelas')?.checked);
+    const metodoSel = document.getElementById('upgradeMetodo')?.value || 'pix';
+    const body = {
+      plano,
+      periodicidade: S.planoPeriodo,
+      usarEstrelas,
+      metodoPagamento: metodoSel === 'pix' ? 'pix' : 'cartao',
+      ...(metodoSel !== 'pix' ? { cartaoId: metodoSel } : {}),
+    };
     try {
-      const r = await api('/me/conta/upgrade', { method: 'POST', body: { plano, periodicidade: S.planoPeriodo } });
+      const r = await api('/me/conta/upgrade', { method: 'POST', body });
       S.conta = r.conta;
+      if (r.pedido?.status === 'aprovado') {
+        S.modal = null;
+        if (S.user && r.conta?.plano) S.user.plano = { id: r.conta.plano.id, nome: r.conta.plano.nome };
+        toast('🎉 Pagamento aprovado! Seu plano já está ativo com renovação recorrente.');
+        render();
+        return;
+      }
       if (r.pedido && (r.pedido.pixCopiaCola || r.pedido.pixQrCodeBase64)) {
         exibirModalPix(r.pedido);
         return;

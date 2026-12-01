@@ -1,11 +1,14 @@
-// Serviço de Pagamentos, Cartões Recorrentes e Assinaturas (Mercado Pago: Pix instantâneo, Webhooks e Cofre de Cartão)
+// Serviço de Pagamentos, Cartões Recorrentes, Desconto com Estrelas e Assinaturas (Mercado Pago)
 import { HttpError } from '../lib/http.js';
-import { PLANOS } from '../lib/planos.js';
+import { PLANOS, calcularDescontoEstrelas } from '../lib/planos.js';
 import { config } from '../config.js';
 import * as planosRepo from '../repositories/planos.js';
 import * as cartoesRepo from '../repositories/cartoes.js';
+import * as estrelasRepo from '../repositories/estrelas.js';
+import { registerJob } from '../jobs/queue.js';
 import {
   criarPagamentoPix,
+  criarPagamentoCartaoSalvo,
   consultarPagamento,
   validarAssinaturaWebhook,
   salvarCartaoClienteMercadoPago,
@@ -15,12 +18,19 @@ import { sendUpgradePedidoEmail, sendPlanoAtivadoEmail } from '../lib/mailer.js'
 
 export function formatarPedido(p) {
   if (!p) return null;
+  const valor = Number(p.valor);
+  const valorOriginal = p.valor_original != null ? Number(p.valor_original) : valor;
   return {
     id: p.id,
     plano: p.plano,
     planoNome: PLANOS[p.plano]?.nome || p.plano,
     periodicidade: p.periodicidade,
-    valor: Number(p.valor),
+    valor,
+    valorOriginal,
+    descontoEstrelas: Number(p.desconto_estrelas || 0),
+    estrelasUsadas: Number(p.estrelas_usadas || 0),
+    metodoPagamento: p.metodo_pagamento || 'pix',
+    paymentMethodId: p.payment_method_id || null,
     status: p.status,
     gateway: p.gateway || 'manual',
     pixCopiaCola: p.pix_copia_cola || null,
@@ -32,8 +42,20 @@ export function formatarPedido(p) {
   };
 }
 
-/** Cria um novo pedido de upgrade com Pix instantâneo se o Mercado Pago estiver configurado */
-export async function criarPedidoUpgrade(user, plano, periodicidade) {
+function cartaoVencido(c) {
+  const agora = new Date();
+  const ano = agora.getUTCFullYear();
+  const mes = agora.getUTCMonth() + 1;
+  return c.exp_year < ano || (c.exp_year === ano && c.exp_month < mes);
+}
+
+/** Cria pedido de upgrade (Pix ou Cartão salvo), aplicando desconto opcional com estrelas. */
+export async function criarPedidoUpgrade(user, plano, periodicidade, {
+  usarEstrelas = false,
+  metodoPagamento = 'pix',
+  cartaoId = null,
+  cardToken = null,
+} = {}) {
   if (user.role === 'ADMIN') {
     throw new HttpError(400, 'Administradores já têm acesso completo.');
   }
@@ -45,16 +67,103 @@ export async function criarPedidoUpgrade(user, plano, periodicidade) {
   if (!['mensal', 'anual'].includes(periodicidade)) {
     throw new HttpError(400, 'Periodicidade inválida (use mensal ou anual).');
   }
+  if (!['pix', 'cartao'].includes(metodoPagamento)) {
+    throw new HttpError(400, 'Forma de pagamento inválida.');
+  }
 
-  const valor = periodicidade === 'anual' ? p.precoAnual : p.precoMensal;
-  let pedido = await planosRepo.pedirUpgrade(user.id, plano, periodicidade, valor);
+  let cartao = null;
+  if (metodoPagamento === 'cartao') {
+    const lista = await cartoesRepo.listarPorUsuario(user.id);
+    cartao = cartaoId ? lista.find((c) => c.id === cartaoId) : lista.find((c) => c.is_default) || lista[0];
+    if (!cartao) throw new HttpError(400, 'Cadastre um cartão antes de pagar no cartão.');
+    if (!cartao.recorrente_ativo) throw new HttpError(400, 'A cobrança recorrente está pausada para este cartão.');
+    if (cartaoVencido(cartao)) throw new HttpError(400, 'Este cartão está com a validade vencida.');
+  }
 
-  // Se o Mercado Pago estiver configurado com chave, gera a cobrança Pix
+  const valorBase = periodicidade === 'anual' ? p.precoAnual : p.precoMensal;
+  const saldoInfo = usarEstrelas ? await estrelasRepo.saldo(user.id) : null;
+  const calc = calcularDescontoEstrelas({
+    valorBase,
+    saldoEstrelas: saldoInfo?.stars_balance || 0,
+    usarEstrelas,
+    porReal: config.stars.porReal,
+    descontoMaxPct: config.stars.descontoMaxPct,
+  });
+
+  let pedido;
+  try {
+    pedido = await planosRepo.pedirUpgrade(user.id, plano, periodicidade, calc.valorFinal, {
+      valorOriginal: calc.valorOriginal,
+      descontoEstrelas: calc.descontoValor,
+      estrelasUsadas: calc.estrelasUsadas,
+      metodoPagamento,
+      paymentMethodId: cartao?.id || null,
+    });
+  } catch (err) {
+    if (err?.isSaldoEstrelas) throw new HttpError(400, err.message);
+    throw err;
+  }
+
+  if (metodoPagamento === 'cartao') {
+    const temCartaoNoGateway = Boolean(config.mercadopago.accessToken && ((cartao.gateway_customer_id && cartao.gateway_card_id) || cardToken));
+    if (temCartaoNoGateway) {
+      let cobranca;
+      try {
+        cobranca = await criarPagamentoCartaoSalvo({
+          pedidoId: pedido.id,
+          valor: calc.valorFinal,
+          descricao: `HelpConcurso — Assinatura Plano ${p.nome} (${periodicidade})`,
+          customerId: cartao.gateway_customer_id,
+          cardId: cartao.gateway_card_id,
+          brand: cartao.brand,
+          email: user.email,
+          token: cardToken,
+        });
+      } catch (err) {
+        await planosRepo.cancelarPendenteDoAluno(user.id).catch(() => {});
+        throw new HttpError(402, err.message || 'Pagamento recusado no cartão. Suas estrelas não foram descontadas.');
+      }
+
+      if (cobranca.aprovado) {
+        const ativ = await planosRepo.aprovarEAtivarPlano(pedido.id, user.id, plano, periodicidade, {
+          gatewayId: cobranca.gatewayId,
+          gatewayRaw: cobranca.gatewayRaw,
+          ativarRecorrencia: true,
+        });
+        if (ativ?.usuario) {
+          sendPlanoAtivadoEmail(ativ.usuario, { plano: p.nome, ate: ativ.usuario.plano_ate });
+          return formatarPedido(ativ.pedido);
+        }
+      } else if (cobranca.status === 'rejected' || cobranca.status === 'cancelled') {
+        await planosRepo.cancelarPendenteDoAluno(user.id).catch(() => {});
+        throw new HttpError(402, `Pagamento no cartão não aprovado (${cobranca.statusDetail || cobranca.status}).`);
+      } else if (cobranca.ativo && cobranca.gatewayId) {
+        pedido = await planosRepo.atualizarDadosGateway(pedido.id, {
+          gateway: 'mercadopago',
+          gatewayId: cobranca.gatewayId,
+          pixCopiaCola: null,
+          pixQrCodeBase64: null,
+          checkoutUrl: null,
+          expiraEm: null,
+          gatewayRaw: cobranca.gatewayRaw,
+        });
+      }
+      return formatarPedido(pedido);
+    }
+
+    // Sem credencial de gateway ativa (desenvolvimento/manual): avisa admin para confirmação
+    for (const to of config.adminEmails || []) {
+      sendUpgradePedidoEmail(to, { aluno: user, plano: p.nome, periodicidade, valor: calc.valorFinal });
+    }
+    return formatarPedido(pedido);
+  }
+
+  // Pix instantâneo via Mercado Pago
   if (config.mercadopago.accessToken) {
     try {
       const pix = await criarPagamentoPix({
         pedidoId: pedido.id,
-        valor,
+        valor: calc.valorFinal,
         descricao: `HelpConcurso — Assinatura Plano ${p.nome} (${periodicidade})`,
         pagador: {
           email: user.email,
@@ -78,9 +187,8 @@ export async function criarPedidoUpgrade(user, plano, periodicidade) {
       console.warn('[pagamentos] Falha ao gerar Pix no Mercado Pago, mantendo pedido manual:', err.message);
     }
   } else {
-    // Fluxo manual: avisa administradores por e-mail
     for (const to of config.adminEmails || []) {
-      sendUpgradePedidoEmail(to, { aluno: user, plano: p.nome, periodicidade, valor });
+      sendUpgradePedidoEmail(to, { aluno: user, plano: p.nome, periodicidade, valor: calc.valorFinal });
     }
   }
 
@@ -148,13 +256,14 @@ export async function processarWebhookMercadoPago({ body = {}, query = {}, heade
     return { processado: true, status: pedido.status, jaDecidido: true };
   }
 
-  // Ativação atômica com idempotência
+  // Ativação atômica com idempotência (ativa recorrência automática se o pagamento foi no cartão)
+  const ativarRecorrencia = pedido.metodo_pagamento === 'cartao' ? true : null;
   const res = await planosRepo.aprovarEAtivarPlano(
     pedido.id,
     pedido.user_id,
     pedido.plano,
     pedido.periodicidade,
-    { gatewayId: String(paymentId), gatewayRaw: pagamento }
+    { gatewayId: String(paymentId), gatewayRaw: pagamento, ativarRecorrencia }
   );
 
   if (res && res.usuario) {
@@ -190,6 +299,12 @@ export function formatarCartao(r) {
 export const cobrancaConfigPublica = () => ({
   mercadoPagoPublicKey: config.mercadopago.publicKey || null,
   gatewayAtivo: Boolean(config.mercadopago.accessToken),
+});
+
+export const descontoEstrelasConfig = (user) => ({
+  porReal: config.stars.porReal,
+  descontoMaxPct: config.stars.descontoMaxPct,
+  saldo: Number(user?.stars_balance || 0),
 });
 
 export async function listarCartoesUsuario(userId) {
@@ -269,3 +384,68 @@ export async function removerCartaoRecorrente(userId, cardId) {
   }
   return { ok: true };
 }
+
+// ---------- Renovação Automática Recorrente ----------
+export async function processarRenovacoesPendentes(cobrarFn = criarPagamentoCartaoSalvo) {
+  if (!config.mercadopago.accessToken && cobrarFn === criarPagamentoCartaoSalvo) {
+    return { processadas: 0, renovadas: 0, falhas: 0 };
+  }
+  const alvos = await planosRepo.listarParaRenovacao(20);
+  let renovadas = 0, falhas = 0;
+
+  for (const al of alvos) {
+    const p = PLANOS[al.plano];
+    if (!p) continue;
+    if (cartaoVencido(al)) {
+      await planosRepo.registrarFalhaRenovacao(al.user_id, 'Cartão padrão vencido.');
+      falhas++;
+      continue;
+    }
+    const per = al.periodicidade === 'anual' ? 'anual' : 'mensal';
+    const valor = per === 'anual' ? p.precoAnual : p.precoMensal;
+    try {
+      const pedido = await planosRepo.pedirUpgrade(al.user_id, al.plano, per, valor, {
+        valorOriginal: valor,
+        metodoPagamento: 'cartao',
+        paymentMethodId: al.payment_method_id,
+        gateway: 'mercadopago',
+      });
+      const res = await cobrarFn({
+        pedidoId: pedido.id,
+        valor,
+        descricao: `HelpConcurso — Renovação Plano ${p.nome} (${per})`,
+        customerId: al.gateway_customer_id,
+        cardId: al.gateway_card_id,
+        brand: al.brand,
+        email: al.email,
+      });
+      if (res?.aprovado) {
+        const ativ = await planosRepo.aprovarEAtivarPlano(pedido.id, al.user_id, al.plano, per, {
+          gatewayId: res.gatewayId,
+          gatewayRaw: res.gatewayRaw,
+          ativarRecorrencia: true,
+        });
+        if (ativ?.usuario) sendPlanoAtivadoEmail(ativ.usuario, { plano: p.nome, ate: ativ.usuario.plano_ate });
+        renovadas++;
+      } else {
+        await planosRepo.cancelarPendenteDoAluno(al.user_id).catch(() => {});
+        await planosRepo.registrarFalhaRenovacao(al.user_id, res?.statusDetail || res?.status || 'Cobrança não aprovada.');
+        falhas++;
+      }
+    } catch (err) {
+      await planosRepo.cancelarPendenteDoAluno(al.user_id).catch(() => {});
+      await planosRepo.registrarFalhaRenovacao(al.user_id, err.message);
+      falhas++;
+    }
+  }
+  return { processadas: alvos.length, renovadas, falhas };
+}
+
+registerJob('assinatura.renovar', {
+  run: async () => {
+    const r = await processarRenovacoesPendentes();
+    if (r.processadas) console.log(`[pagamentos] renovação recorrente: ${r.renovadas} renovadas, ${r.falhas} falha(s) de ${r.processadas}`);
+  },
+  maxAttempts: 2,
+  prioridade: -3,
+});

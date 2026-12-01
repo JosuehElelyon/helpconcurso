@@ -65,3 +65,19 @@ export const catalogoPlanos = () => ORDEM_PLANOS.map((id) => {
 });
 
 export const NIVEIS_DIFICEIS = ['Difícil', 'Misto'];
+
+/** Calcula o abatimento com estrelas sobre o valor do plano (garante mínimo de R$ 1,00 se houver desconto). */
+export function calcularDescontoEstrelas({ valorBase, saldoEstrelas = 0, usarEstrelas = false, porReal = 10, descontoMaxPct = 30 }) {
+  const base = Number(Number(valorBase || 0).toFixed(2));
+  if (!usarEstrelas || saldoEstrelas <= 0 || base <= 1 || porReal <= 0 || descontoMaxPct <= 0) {
+    return { valorOriginal: base, descontoValor: 0, estrelasUsadas: 0, valorFinal: base };
+  }
+  const tetoPct = Math.floor(base * (Math.min(90, descontoMaxPct) / 100) * 100) / 100;
+  const maxPorMinimo = Math.max(0, Number((base - 1).toFixed(2)));
+  const descontoTeto = Math.min(tetoPct, maxPorMinimo);
+  const maxEstrelas = Math.floor(descontoTeto * porReal + 1e-6);
+  const estrelasUsadas = Math.max(0, Math.min(Math.floor(saldoEstrelas), maxEstrelas));
+  const descontoValor = Number((estrelasUsadas / porReal).toFixed(2));
+  const valorFinal = Number((base - descontoValor).toFixed(2));
+  return { valorOriginal: base, descontoValor, estrelasUsadas, valorFinal };
+}

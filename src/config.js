@@ -186,6 +186,8 @@ export const config = {
     avaliacao: num('ESTRELAS_AVALIACAO', 1),
     avaliacoesPorDia: num('ESTRELAS_AVALIACOES_DIA', 20), // teto diário de estrelas por avaliar questões
     porGeracao: num('ESTRELAS_POR_GERACAO', 10),          // custo para trocar estrelas por 1 geração extra
+    porReal: num('ESTRELAS_POR_REAL', 10),                // quantas estrelas dão R$ 1,00 de desconto no plano
+    descontoMaxPct: num('ESTRELAS_DESCONTO_MAX_PCT', 30), // teto % do valor do plano abatido por estrelas
   },
   // Pagamentos (Mercado Pago: Pix e Cartão com liberação automática)
   mercadopago: {

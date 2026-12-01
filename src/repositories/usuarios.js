@@ -2,8 +2,9 @@
 import { one, query } from '../db.js';
 
 export const buscar = (id) => one(
-  `SELECT id, name, email, role, approved_contribs, rejected_contribs, stars_total, stars_balance,
-          meta_diaria, data_prova, concurso_alvo, banca_preferida, meta_config
+  `SELECT id, name, email, role, email_verified_at, approved_contribs, rejected_contribs, stars_total, stars_balance,
+          plano, plano_ate, avatar_url, termos_versao, telefone, meta_diaria, data_prova, concurso_alvo, banca_preferida,
+          meta_config, assinatura_recorrente, assinatura_periodicidade, assinatura_falhas, assinatura_ultimo_erro, created_at
    FROM users WHERE id=$1`,
   [id]
 );

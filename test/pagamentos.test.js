@@ -195,3 +195,67 @@ test('Cartões recorrentes: PCI-safe (rejeita PAN/CVV), cria, pausa recorrência
   assert.equal(del2.data.conta.cartoes[0].id, add1.data.cartao.id);
   assert.equal(del2.data.conta.cartoes[0].isDefault, true);
 });
+
+test('Desconto com estrelas: reserva estrelas no pedido, respeita teto % e estorna no cancelamento', async () => {
+  const a = await criarAluno('estrelasdesc');
+  await one('UPDATE users SET stars_total=200, stars_balance=200 WHERE id=$1 RETURNING id', [a.u.id]);
+  const c = await a.entrar();
+
+  // Essencial mensal = R$ 29,90 -> 30% teto = R$ 8,97 -> 89 estrelas = R$ 8,90 de desconto -> R$ 21,00
+  const ped = await c('/api/v1/me/conta/upgrade', {
+    method: 'POST',
+    body: { plano: 'essencial', periodicidade: 'mensal', usarEstrelas: true },
+  });
+  assert.equal(ped.status, 201);
+  assert.equal(ped.data.pedido.valorOriginal, 29.9);
+  assert.equal(ped.data.pedido.estrelasUsadas, 89);
+  assert.equal(ped.data.pedido.descontoEstrelas, 8.9);
+  assert.equal(ped.data.pedido.valor, 21);
+  assert.equal(ped.data.conta.gamificacao.estrelasSaldo, 111);
+
+  // Cancelar pedido estorna as 89 estrelas integralmente
+  const del = await c('/api/v1/me/conta/upgrade', { method: 'DELETE' });
+  assert.equal(del.status, 200);
+  assert.equal(del.data.gamificacao.estrelasSaldo, 200);
+});
+
+test('Assinatura recorrente: renova no cartão salvo e pausa após 3 falhas consecutivas', async () => {
+  const a1 = await criarAluno('renov1', 'essencial');
+  const a2 = await criarAluno('renov2', 'essencial');
+  await one("UPDATE users SET plano_ate = now() + interval '1 hour', assinatura_recorrente = true, assinatura_periodicidade = 'mensal' WHERE id=$1 RETURNING id", [a1.u.id]);
+  await one("UPDATE users SET plano_ate = now() + interval '1 hour', assinatura_recorrente = true, assinatura_periodicidade = 'mensal' WHERE id=$1 RETURNING id", [a2.u.id]);
+  await one(
+    `INSERT INTO user_payment_methods (user_id, gateway, gateway_customer_id, gateway_card_id, brand, last4, exp_month, exp_year, holder_name, is_default, recorrente_ativo)
+     VALUES ($1, 'mercadopago', 'cust_ok', 'card_ok', 'visa', '4242', 12, 2030, 'OK', true, true) RETURNING id`,
+    [a1.u.id]
+  );
+  await one(
+    `INSERT INTO user_payment_methods (user_id, gateway, gateway_customer_id, gateway_card_id, brand, last4, exp_month, exp_year, holder_name, is_default, recorrente_ativo)
+     VALUES ($1, 'mercadopago', 'cust_fail', 'card_fail', 'visa', '1111', 12, 2030, 'FAIL', true, true) RETURNING id`,
+    [a2.u.id]
+  );
+
+  // Rodada 1: a1 aprova (renova +1 mês), a2 falha (falha #1)
+  const r1 = await pagamentosService.processarRenovacoesPendentes(async ({ customerId }) => {
+    if (customerId === 'cust_ok') return { ativo: true, aprovado: true, status: 'approved', gatewayId: `mp-ren-${RUN}`, gatewayRaw: { ok: true } };
+    return { ativo: true, aprovado: false, status: 'rejected', statusDetail: 'cc_rejected_insufficient_amount' };
+  });
+  assert.ok(r1.renovadas >= 1 && r1.falhas >= 1);
+
+  const u1 = await one('SELECT plano_ate, assinatura_falhas FROM users WHERE id=$1', [a1.u.id]);
+  assert.ok(new Date(u1.plano_ate).getTime() > Date.now() + 20 * 86400 * 1000);
+  assert.equal(u1.assinatura_falhas, 0);
+
+  let u2 = await one('SELECT assinatura_falhas, assinatura_recorrente FROM users WHERE id=$1', [a2.u.id]);
+  assert.equal(u2.assinatura_falhas, 1);
+  assert.equal(u2.assinatura_recorrente, true);
+
+  // Simula mais 2 falhas respeitando o intervalo de retentativa -> na 3ª pausa a recorrência
+  for (let i = 0; i < 2; i++) {
+    await one("UPDATE users SET assinatura_ultima_tentativa = now() - interval '7 hours' WHERE id=$1 RETURNING id", [a2.u.id]);
+    await pagamentosService.processarRenovacoesPendentes(async () => ({ ativo: true, aprovado: false, status: 'rejected', statusDetail: 'cc_rejected' }));
+  }
+  u2 = await one('SELECT assinatura_falhas, assinatura_recorrente FROM users WHERE id=$1', [a2.u.id]);
+  assert.equal(u2.assinatura_falhas, 3);
+  assert.equal(u2.assinatura_recorrente, false);
+});
