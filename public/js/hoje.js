@@ -89,26 +89,65 @@ function avisoAvatarHtml() {
 }
 
 function viewHome() {
-  const st = stats(), h = new Date().getHours();
-  return `<h1 class="page-title">${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'}, ${esc(firstName(S.user.name))}</h1>
-  <p class="page-sub">O que vamos estudar hoje?</p>
-  ${avisoAvatarHtml()}
-  ${viewHoje()}
-  <div class="hero">
-    <div class="hero-main">
-      <div class="eyebrow">Gerador de questões</div>
-      <h2>Envie seu resumo e receba questões no estilo da banca.</h2>
-      <p>Identificamos a matéria do arquivo e criamos questões inéditas com gabarito comentado.</p>
-      <button class="btn btn-primary" data-go="gerar">${ic('upload', 'sm')} Enviar material</button>
-      <div class="hero-steps"><span>1 · Upload</span><span>2 · Matéria</span><span>3 · Banca</span><span>4 · Questões</span></div>
+  const st = stats(), hr = new Date().getHours();
+  const h = S.hoje;
+  const meta = h?.meta || 0;
+  const feitas = h?.hoje?.respondidas || 0;
+  const pct = meta ? Math.min(100, Math.round((feitas / meta) * 100)) : 0;
+  const ringPct = meta ? pct : (st.feitos ? 100 : 28);
+  const errosRevisar = (S.cadernos || []).reduce((acc, c) => acc + (c.revisaoHojeCount || 0), 0);
+  const estrelasSaldo = S.stars?.balance ?? S.conta?.gamificacao?.estrelasSaldo ?? 0;
+
+  return `<div class="bento-home-head">
+    <div>
+      <h1 class="page-title">${hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite'}, ${esc(firstName(S.user.name))}</h1>
+      <p class="page-sub">Seu cockpit diário de estudo, prática e aprovação.</p>
     </div>
-    <div class="stats">
-      <div class="card stat"><div class="v">${st.qs}</div><div class="l">Questões geradas</div></div>
-      <div class="card stat"><div class="v">${st.taxa}</div><div class="l">Taxa de acerto</div></div>
-      <div class="card stat"><div class="v">${st.feitos}</div><div class="l">Simulados concluídos</div></div>
-      <div class="card stat"><div class="v">${st.provas}</div><div class="l">Provas na base da IA</div></div>
+    <div class="bento-quick-actions">
+      <button class="btn btn-primary" data-go="gerar">${ic('spark', 'sm')} Gerar questões</button>
+      <button class="btn btn-ghost" data-go="edital">${ic('target', 'sm')} Meu edital</button>
     </div>
   </div>
+  ${avisoAvatarHtml()}
+  <div class="hero bento-hero">
+    <div class="hero-main bento-hero-main">
+      <div class="bento-hero-top">
+        <div class="bento-hero-copy">
+          <div class="eyebrow">Sessão Recomendada</div>
+          <h2>Envie seu resumo e gere questões fiéis à sua banca.</h2>
+          <p>Com estilo calibrado em provas reais, revisor automático e explicação fundamentada no material.</p>
+        </div>
+        <div class="bento-ring-box" data-go="metas" role="button" tabindex="0" title="Ver meta diária">
+          ${donutSvg(ringPct, 88, '#34D399')}
+          <span class="bento-ring-lbl">${meta ? `${feitas}/${meta} hoje` : 'Definir meta'}</span>
+        </div>
+      </div>
+      <div class="bento-hero-foot">
+        <button class="btn btn-primary" data-go="gerar">${ic('upload', 'sm')} Começar treino com IA →</button>
+        <div class="hero-steps"><span>1 · Material</span><span>2 · Edital</span><span>3 · Banca</span><span>4 · Simulado</span></div>
+      </div>
+    </div>
+
+    <div class="stats bento-stats">
+      <button type="button" class="card stat bento-tile" data-go="questoes">
+        <div class="bento-tile-top"><span class="bento-ico indigo">${ic('book', 'sm')}</span><span class="badge brand">Cadernos</span></div>
+        <div><div class="v">${st.qs}</div><div class="l">${errosRevisar ? `${errosRevisar} revisão(ões) para hoje` : 'Questões no histórico'}</div></div>
+      </button>
+      <button type="button" class="card stat bento-tile" data-go="desempenho">
+        <div class="bento-tile-top"><span class="bento-ico emerald">${ic('chart', 'sm')}</span><span class="badge">Radar</span></div>
+        <div><div class="v">${st.taxa}</div><div class="l">Taxa de acerto (${st.feitos} concl.)</div></div>
+      </button>
+      <button type="button" class="card stat bento-tile" data-go="estrelas">
+        <div class="bento-tile-top"><span class="bento-ico amber">${ic('star', 'sm')}</span><span class="badge accent">Cofre</span></div>
+        <div><div class="v">★ ${estrelasSaldo}</div><div class="l">Descontos e gerações extras</div></div>
+      </button>
+      <button type="button" class="card stat bento-tile" data-go="bancas">
+        <div class="bento-tile-top"><span class="bento-ico rose">${ic('layers', 'sm')}</span><span class="badge">Bancas</span></div>
+        <div><div class="v">${st.provas}</div><div class="l">Provas treinadas na base</div></div>
+      </button>
+    </div>
+  </div>
+  ${viewHoje()}
   <div class="section-h"><h3>Meu edital</h3><button class="btn btn-quiet" data-go="edital">${S.activeEdital ? 'Ver painel completo' : 'Enviar edital'} ${ic('arrowR', 'sm')}</button></div>
   ${S.activeEdital ? viewHomeEditalCard(S.activeEdital) : `<div class="card card-pad row" style="justify-content:space-between;margin-bottom:8px">
     <div style="display:flex;gap:14px;align-items:center"><span class="li-icon" style="background:var(--brand);width:44px;height:44px">${ic('target')}</span>
