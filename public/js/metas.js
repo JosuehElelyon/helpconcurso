@@ -1,5 +1,6 @@
 // Controlador da Tela "Minhas Metas": orquestra APIs separadas (metas, cadernos, materials, editais, sets) e compõe componentes.
 import { BANCA, S, newWiz } from './estado.js';
+import { skeletonTela } from './components/Skeleton.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
 import { api, on, toast } from './util.js';
@@ -111,11 +112,11 @@ function todasMateriasDisponiveis() {
 // ---------- Composição da Tela ----------
 function viewMetas() {
   if (!S.metas && S.metasBusy) {
-    return '<div class="progress-box" style="padding-top:20vh"><div class="spinner"></div><div class="hint">Carregando suas metas e planejamento…</div></div>';
+    return skeletonTela('metas', 'Carregando suas metas e planejamento…');
   }
   if (!S.metas) {
     loadMetas();
-    return '<div class="progress-box" style="padding-top:20vh"><div class="spinner"></div><div class="hint">Carregando suas metas e planejamento…</div></div>';
+    return skeletonTela('metas', 'Carregando suas metas e planejamento…');
   }
   if (!S.metasDraft) initDraftFromMetas(S.metas);
 

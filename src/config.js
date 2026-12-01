@@ -196,6 +196,14 @@ export const config = {
     publicKey: env('MERCADOPAGO_PUBLIC_KEY'),
     webhookSecret: env('MERCADOPAGO_WEBHOOK_SECRET'),
   },
+  // Dados do controlador / encarregado (DPO) exibidos nos Termos e Política de Privacidade (LGPD)
+  lgpd: {
+    controlador: env('LGPD_CONTROLADOR', 'HelpConcurso'),
+    encarregado: env('LGPD_ENCARREGADO', ''),
+    contato: env('LGPD_CONTATO', ''),
+    hospedagem: env('LGPD_HOSPEDAGEM', ''),
+    hospedagemPais: env('LGPD_HOSPEDAGEM_PAIS', 'a confirmar'),
+  },
 };
 
 export function assertConfig() {
@@ -226,5 +234,11 @@ export function assertConfig() {
     process.exit(1);
   }
   if (!config.smtp.host) console.warn('[config] SMTP_HOST vazio: os e-mails serão apenas impressos no console.');
+  if (config.env === 'production') {
+    const contatoLgpd = config.lgpd.contato || (String(config.smtp.from || '').match(/<([^>]+)>/) || [])[1] || '';
+    if (!contatoLgpd || !config.lgpd.encarregado) {
+      console.warn('[config] Produção: defina LGPD_ENCARREGADO e LGPD_CONTATO no .env para os Termos de Uso.');
+    }
+  }
   if (config.registrationMode === 'allowlist') console.log(`[config] cadastro restrito: ${[...config.adminEmails, ...config.allowedEmails].length} e-mail(s) liberado(s)`);
 }

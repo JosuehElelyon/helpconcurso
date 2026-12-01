@@ -1,6 +1,7 @@
 // Front do HelpConcurso — Planos.
 // Módulo gerado a partir do antigo public/app.js (item 10); entrada: public/app.js.
 import { brl } from './conta.js';
+import { skeletonTela } from './components/Skeleton.js';
 import { S } from './estado.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
@@ -9,7 +10,7 @@ import { esc, on } from './util.js';
 // ---------- Planos ----------
 function viewPlanos() {
   const d = S.planosData;
-  if (!d) return '<div class="progress-box"><div class="spinner"></div><div class="hint">Carregando planos…</div></div>';
+  if (!d) return skeletonTela('planos', 'Carregando planos…');
   const anual = S.planoPeriodo === 'anual';
   const ordem = d.planos.map((p) => p.id);
   const atual = d.atual;

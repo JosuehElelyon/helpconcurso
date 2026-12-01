@@ -1,6 +1,7 @@
 // Front do HelpConcurso — Minha conta.
 // Módulo gerado a partir do antigo public/app.js (item 10); entrada: public/app.js.
 import { ContaPainel, modalCartaoRecorrenteHtml, modalChaveIaHtml, modalRedefinirSenhaHtml } from './components/ContaPainel.js';
+import { skeletonTela } from './components/Skeleton.js';
 import { S } from './estado.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
@@ -114,7 +115,7 @@ function carregarSdkMercadoPago() {
 
 function viewConta() {
   const c = S.conta;
-  if (!c) return '<div class="progress-box"><div class="spinner"></div><div class="hint">Carregando sua conta…</div></div>';
+  if (!c) return skeletonTela('conta', 'Carregando sua conta…');
   return ContaPainel({
     conta: c,
     bancas: S.bancas || [],

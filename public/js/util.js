@@ -34,21 +34,24 @@ const _getCache = new Map();
 const _STATIC_GETS = new Set(['/bancas', '/termos', '/me/planos', '/me/avatar/presets']);
 const limparCacheApi = () => { _getCache.clear(); };
 
-async function api(path, { method = 'GET', body, form, ttlMs } = {}) {
+async function api(path, { method = 'GET', body, form, ttlMs, signal } = {}) {
   const isGet = method === 'GET' && !form && body === undefined;
   const ttl = isGet ? (typeof ttlMs === 'number' ? ttlMs : (_STATIC_GETS.has(path) ? 60000 : 10000)) : 0;
   if (isGet && ttl > 0) {
     const hit = _getCache.get(path);
     if (hit && Date.now() < hit.exp) return hit.data;
   }
-  if (isGet && _inFlight.has(path)) return _inFlight.get(path);
+  if (isGet && !signal && _inFlight.has(path)) return _inFlight.get(path);
 
   const exec = async () => {
-    const opt = { method, headers: {}, credentials: API_ORIGEM ? 'include' : 'same-origin' };
+    const opt = { method, headers: {}, credentials: API_ORIGEM ? 'include' : 'same-origin', ...(signal ? { signal } : {}) };
     if (form) opt.body = form;
     else if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     let r;
-    try { r = await fetch(API + path, opt); } catch { throw Object.assign(new Error('Sem conexão com o servidor.'), { status: 0 }); }
+    try { r = await fetch(API + path, opt); } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      throw Object.assign(new Error('Sem conexão com o servidor.'), { status: 0 });
+    }
     let data = {};
     try { data = await r.json(); } catch { /* sem corpo */ }
     if (!r.ok) {
@@ -63,13 +66,23 @@ async function api(path, { method = 'GET', body, form, ttlMs } = {}) {
     return data;
   };
 
-  if (!isGet) return exec();
+  if (!isGet || signal) return exec();
   const p = exec().finally(() => _inFlight.delete(path));
   _inFlight.set(path, p);
   return p;
 }
 
+function debounce(fn, wait = 160) {
+  let timer = null;
+  const wrapped = (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; fn(...args); }, wait);
+  };
+  wrapped.cancel = () => { clearTimeout(timer); timer = null; };
+  return wrapped;
+}
+
 /** Liga um evento a todos os elementos do seletor (usado pelas funções ligar<Tela>). */
 const on = (sel, ev, fn) => document.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, fn));
 
-export { $, API, API_ORIGEM, urlDaApi, esc, initials, firstName, renderAvatar, fmtDate, LETRAS, STATUS, toastT, toast, api, limparCacheApi, on };
+export { $, API, API_ORIGEM, urlDaApi, esc, initials, firstName, renderAvatar, fmtDate, LETRAS, STATUS, toastT, toast, api, limparCacheApi, debounce, on };

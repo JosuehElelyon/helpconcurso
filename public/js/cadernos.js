@@ -9,7 +9,8 @@ import { ic } from './icones.js';
 import { confirmBox } from './modal.js';
 import { render } from './render.js';
 import { renderExplicacaoCard } from './simulado.js';
-import { $, LETRAS, api, esc, on, toast } from './util.js';
+import { skeletonTela } from './components/Skeleton.js';
+import { $, LETRAS, api, debounce, esc, on, toast } from './util.js';
 import { UPLOAD_MAX_MB, limparInputArquivo, validarArquivoUpload } from './lib/upload.js';
 
 // ---------- Cadernos de Questões + Simulados + Caderno de Erros ----------
@@ -183,7 +184,7 @@ function viewBanco() {
 }
 
 function viewCaderno() {
-  if (S.cadernoBusy && !S.activeCaderno) return '<div class="progress-box"><div class="spinner"></div><b>Abrindo seu Caderno de Questões…</b></div>';
+  if (S.cadernoBusy && !S.activeCaderno) return skeletonTela('caderno', 'Abrindo seu Caderno de Questões…');
   const c = S.activeCaderno;
   if (!c) return `<div class="empty">Caderno não encontrado. <button class="btn btn-quiet" data-go="questoes">Voltar aos cadernos</button></div>`;
   const b = BANCA()[c.banca] || { nome: c.banca, cor: '#0F6E56', formatoLabel: '' };
@@ -580,11 +581,14 @@ function ligarCaderno() {
   if (fs) fs.onchange = () => { S.cadFilter.status = fs.value; render(); };
   if (fo) fo.onchange = () => { S.cadFilter.origem = fo.value; render(); };
   if (fm) fm.onchange = () => { S.cadFilter.materia = fm.value; render(); };
-  if (fq) fq.oninput = () => {
-    S.cadFilter.q = fq.value;
-    const pos = fq.selectionStart;
+  const debouncedCadFilter = debounce((pos) => {
+    if (S.view !== 'caderno') return;
     render();
     const nfq = $('#cadFQ'); if (nfq) { nfq.focus(); try { nfq.setSelectionRange(pos, pos); } catch {} }
+  }, 140);
+  if (fq) fq.oninput = () => {
+    S.cadFilter.q = fq.value;
+    debouncedCadFilter(fq.selectionStart);
   };
   const interagir = async (body, msg) => {
     const y = window.scrollY;

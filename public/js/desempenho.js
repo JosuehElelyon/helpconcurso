@@ -1,24 +1,32 @@
 // Front do HelpConcurso — Radar de Desempenho & Produtividade Visual.
 // Módulo gerado a partir do antigo public/app.js (item 10); entrada: public/app.js.
 import { MatrizPareto } from './components/MatrizPareto.js';
+import { skeletonTela } from './components/Skeleton.js';
 import { S } from './estado.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
 import { api, esc, on, toast } from './util.js';
 
+let desempAbort = null;
+
 // ---------- Radar de Desempenho & Produtividade Visual ----------
 async function loadDesempenho(editalId = null) {
+  if (desempAbort) desempAbort.abort();
+  const ac = new AbortController();
+  desempAbort = ac;
   S.desempBusy = true;
   if (S.view === 'desempenho') render();
   try {
     const q = editalId ? `?editalId=${encodeURIComponent(editalId)}` : '';
-    S.desempenho = await api('/me/desempenho' + q);
+    S.desempenho = await api('/me/desempenho' + q, { signal: ac.signal });
     if (!S.desempEditalId && S.desempenho?.editalAtivo?.id) {
       S.desempEditalId = S.desempenho.editalAtivo.id;
     }
   } catch (e) {
+    if (e?.name === 'AbortError') return;
     toast(e.message || 'Erro ao carregar dados de desempenho.');
   } finally {
+    if (desempAbort === ac) desempAbort = null;
     S.desempBusy = false;
   }
   if (S.view === 'desempenho') render();
@@ -140,11 +148,11 @@ function renderEvolucaoSvg(dias = []) {
 
 function viewDesempenho() {
   if (!S.desempenho && S.desempBusy) {
-    return '<div class="progress-box" style="padding-top:20vh"><div class="spinner"></div><div class="hint">Carregando painel de inteligência de desempenho…</div></div>';
+    return skeletonTela('painel', 'Carregando painel de inteligência de desempenho…');
   }
   if (!S.desempenho) {
     loadDesempenho(S.desempEditalId);
-    return '<div class="progress-box" style="padding-top:20vh"><div class="spinner"></div><div class="hint">Carregando painel de inteligência de desempenho…</div></div>';
+    return skeletonTela('painel', 'Carregando painel de inteligência de desempenho…');
   }
 
   const d = S.desempenho;

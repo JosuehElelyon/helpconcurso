@@ -8,7 +8,7 @@ import { donutSvg } from './gerar.js';
 import { ic } from './icones.js';
 import { confirmBox } from './modal.js';
 import { render } from './render.js';
-import { $, api, esc, on, toast } from './util.js';
+import { $, api, debounce, esc, on, toast } from './util.js';
 import { UPLOAD_MAX_MB, limparInputArquivo, validarArquivoUpload } from './lib/upload.js';
 
 // ---------- Meu Edital (verticalizado + gráficos de avanço) ----------
@@ -386,13 +386,17 @@ function ligarEdital() {
       }
     }
   };
+  const debouncedEdSearch = debounce((pos) => {
+    if (S.view !== 'edital') return;
+    redrawVerticalizadoPreservandoScroll(true, pos);
+  }, 140);
   const edSearch = $('#edSearchInput');
   if (edSearch) edSearch.oninput = () => {
-    const pos = edSearch.selectionStart;
     S.editalSearch = edSearch.value;
-    redrawVerticalizadoPreservandoScroll(true, pos);
+    debouncedEdSearch(edSearch.selectionStart);
   };
   on('#edSearchClear', 'click', () => {
+    debouncedEdSearch.cancel();
     S.editalSearch = '';
     redrawVerticalizadoPreservandoScroll(true, 0);
   });

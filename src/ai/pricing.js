@@ -13,6 +13,9 @@ export const PRICE_PER_M = {
   'claude-opus-5-5':   { in: 4.0,  out: 20.0, cache: 0.20 },
   'claude-sonnet-5-5': { in: 2.0,  out: 10.0, cache: 0.20 },
   'claude-haiku-5-5':  { in: 0.10, out: 0.50, cache: 0.01 },
+  'claude-opus-4-5':   { in: 5.0,  out: 25.0, cache: 0.50 },
+  'claude-sonnet-4-5': { in: 3.0,  out: 15.0, cache: 0.30 },
+  'claude-haiku-4-5':  { in: 1.0,  out: 5.0,  cache: 0.10 },
   default:             { in: 2.0,  out: 10.0, cache: 0.20 },
 };
 const ALWAYS_FREE = new Set(['mock', 'fcc', 'ollama']);
