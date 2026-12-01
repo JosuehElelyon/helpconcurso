@@ -7,16 +7,19 @@ import { render } from './render.js';
 import { $, API, API_ORIGEM, api, esc, on, toast } from './util.js';
 
 // ---------- Minha conta ----------
-async function loadConta() {
+async function loadConta(opts) {
   try {
-    S.conta = await api('/me/conta');
+    S.conta = await api('/me/conta', opts);
     if (S.user) Object.assign(S.user, { name: S.conta.perfil.name, avatarUrl: S.conta.perfil.avatarUrl, plano: { id: S.conta.plano.id, nome: S.conta.plano.nome } });
   } catch (e) { toast(e.message); }
   if (['conta', 'planos'].includes(S.view)) render();
 }
 async function loadPlanos() {
-  try { S.planosData = await api('/me/planos'); } catch (e) { toast(e.message); }
-  await loadConta();
+  try {
+    const [planos] = await Promise.all([api('/me/planos'), loadConta()]);
+    S.planosData = planos;
+  } catch (e) { toast(e.message); }
+  if (S.view === 'planos') render();
 }
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const diasAte = (iso) => { if (!iso) return null; const d = Math.ceil((new Date(iso + 'T12:00:00') - new Date()) / 86400000); return d; };
@@ -387,14 +390,14 @@ function exibirModalPix(ped) {
   // Polling a cada 3.5 segundos para detectar confirmação do webhook
   timerPix = setInterval(async () => {
     try {
-      const res = await api('/me/conta/upgrade');
+      const res = await api('/me/conta/upgrade', { ttlMs: 0 });
       if (!res.pedido || res.pedido.status === 'aprovado') {
         pararPollingPix();
         toast('🎉 Pagamento aprovado! Seu plano já está ativo.');
         try {
-          const { user } = await api('/auth/me');
+          const { user } = await api('/auth/me', { ttlMs: 0 });
           if (user) S.user = user;
-          await loadConta();
+          await loadConta({ ttlMs: 0 });
         } catch {}
         S.modal = null;
         render();
