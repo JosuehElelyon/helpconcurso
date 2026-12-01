@@ -14,6 +14,22 @@ const tally = (lists, max) => {
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
 };
 
+const resumoDeAnalises = (an) => ({
+  caracteristicas: tally(an.map((a) => a.caracteristicas), 10),
+  padroes: tally(an.map((a) => a.padroes_enunciado), 8),
+  pegadinhas: tally(an.map((a) => a.pegadinhas), 8),
+});
+
+export async function getResumoPorBanca() {
+  const rows = await conhecimentoRepo.analisesTodasBancas();
+  const porBanca = new Map();
+  for (const r of rows) {
+    if (!porBanca.has(r.banca)) porBanca.set(r.banca, []);
+    porBanca.get(r.banca).push(r.analysis || {});
+  }
+  return Object.fromEntries([...porBanca.entries()].map(([banca, an]) => [banca, resumoDeAnalises(an)]));
+}
+
 const STOP = new Set(['para', 'como', 'mais', 'pelo', 'pela', 'seus', 'suas', 'sobre', 'entre', 'apos', 'ante', 'cada', 'qual', 'quais', 'quando', 'onde', 'porque', 'este', 'esta', 'esse', 'essa', 'isso', 'aquilo', 'todo', 'toda', 'todos', 'todas', 'outro', 'outra']);
 const tokenize = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length >= 4 && !STOP.has(w));
 
@@ -69,9 +85,7 @@ export async function getKnowledge(banca, materia, nExemplos = 6, editalId = nul
 
   return {
     provas: provas.length,
-    caracteristicas: tally(an.map((a) => a.caracteristicas), 10),
-    padroes: tally(an.map((a) => a.padroes_enunciado), 8),
-    pegadinhas: tally(an.map((a) => a.pegadinhas), 8),
+    ...resumoDeAnalises(an),
     pegadinhasReais: pegadinhasRotuladas,
     comandosReais: comandosRotulados,
     dispositivosReais: dispositivosRotulados,

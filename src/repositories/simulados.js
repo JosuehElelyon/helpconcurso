@@ -97,5 +97,9 @@ export const definirQuestoes = (id, questoes) =>
 export const buscarDoCaderno = (id, userId, cadernoId) =>
   one(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE id=$1 AND user_id=$2 AND caderno_id=$3`, [id, userId, cadernoId]);
 
+export const listarPorIdsDoCaderno = (ids, userId, cadernoId) => (ids.length
+  ? many(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE id = ANY($1::uuid[]) AND user_id=$2 AND caderno_id=$3`, [ids, userId, cadernoId])
+  : Promise.resolve([]));
+
 export const recentesDoCaderno = (cadernoId, userId, limite = 5) =>
   many(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE caderno_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT $3`, [cadernoId, userId, limite]);

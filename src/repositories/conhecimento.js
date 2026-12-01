@@ -13,6 +13,16 @@ export const analisesDaBanca = (banca, editalId, provaIds) => many(
    ORDER BY (p.id = ANY($3::uuid[])) DESC, ${DO_EDITAL('$2')} DESC, p.created_at DESC LIMIT 40`,
   [banca, editalId || null, provaIds]);
 
+/** Até 40 análises de estilo mais recentes por banca (1 consulta para todas). */
+export const analisesTodasBancas = () => many(
+  `SELECT banca, analysis FROM (
+     SELECT p.banca, p.analysis,
+            ROW_NUMBER() OVER (PARTITION BY p.banca ORDER BY p.created_at DESC) AS rn
+     FROM provas p
+     WHERE p.status='READY' AND p.banca IS NOT NULL
+   ) t WHERE rn <= 40`
+);
+
 const BASE_EXEMPLOS = `SELECT q.id, q.materia, q.enunciado, q.alternativas, q.gabarito,
                          ${DO_EDITAL('$3')} AS from_edital, (p.id = ANY($4::uuid[])) AS from_caderno
                   FROM prova_questoes q JOIN provas p ON p.id=q.prova_id
