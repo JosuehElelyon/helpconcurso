@@ -16,9 +16,15 @@ export const registrarReporte = (setId, i, userId, banca, materia, motivo) => on
    ON CONFLICT (set_id,q_index,user_id) DO UPDATE SET report_reason=EXCLUDED.report_reason, report_status='pending', report_result=NULL, updated_at=now() RETURNING *`,
   [setId, i, userId, banca, materia, motivo]);
 
-export const doSimulado = (setId, userId) => many('SELECT * FROM question_feedback WHERE set_id=$1 AND user_id=$2', [setId, userId]);
+export const doSimulado = (setId, userId) => many(
+  'SELECT q_index, rating, report_status, report_reason, report_result FROM question_feedback WHERE set_id=$1 AND user_id=$2',
+  [setId, userId]
+);
 
-export const buscar = (id) => one('SELECT * FROM question_feedback WHERE id=$1', [id]);
+export const buscar = (id) => one(
+  'SELECT id, set_id, q_index, user_id, report_reason, report_status FROM question_feedback WHERE id=$1',
+  [id]
+);
 
 /** Fecha o reporte: confirmed | rejected | failed, com o resultado da verificação. */
 export const concluirReporte = (id, situacao, resultado) =>

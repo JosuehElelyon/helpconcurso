@@ -3,20 +3,23 @@ import { one, many, query } from '../db.js';
 
 export const existe = async (id, userId) => !!(await one('SELECT 1 FROM editais WHERE id=$1 AND user_id=$2', [id, userId]));
 
-export const buscar = (id, userId) => one('SELECT * FROM editais WHERE id=$1 AND user_id=$2', [id, userId]);
+const COLUNAS_PAINEL = `id, user_id, titulo, orgao, cargo, banca, ano, prova_id, file_name, pages,
+                        verticalizado, active, official_url, oficial_confirmado, official_url_tipo, created_at, updated_at`;
+
+export const buscar = (id, userId) => one(`SELECT ${COLUNAS_PAINEL} FROM editais WHERE id=$1 AND user_id=$2`, [id, userId]);
 
 export const buscarResumo = (id, userId) =>
   one('SELECT id, titulo, banca, orgao, cargo, ano FROM editais WHERE id=$1 AND user_id=$2', [id, userId]);
 
 /** Busca o edital marcado como ativo (active=true) ou o mais recente do aluno. */
 export async function buscarAtivoOuRecente(userId) {
-  const ativo = await one('SELECT * FROM editais WHERE user_id=$1 AND active=true ORDER BY updated_at DESC LIMIT 1', [userId]);
+  const ativo = await one(`SELECT ${COLUNAS_PAINEL} FROM editais WHERE user_id=$1 AND active=true ORDER BY updated_at DESC LIMIT 1`, [userId]);
   if (ativo) return ativo;
-  return one('SELECT * FROM editais WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 1', [userId]);
+  return one(`SELECT ${COLUNAS_PAINEL} FROM editais WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 1`, [userId]);
 }
 
 export const listar = (userId, limite = 30) =>
-  many('SELECT * FROM editais WHERE user_id=$1 ORDER BY active DESC, created_at DESC LIMIT $2', [userId, limite]);
+  many(`SELECT ${COLUNAS_PAINEL} FROM editais WHERE user_id=$1 ORDER BY active DESC, created_at DESC LIMIT $2`, [userId, limite]);
 
 /** Deixa só este edital como ativo do aluno. */
 export const ativar = (id, userId) => query('UPDATE editais SET active = (id = $2), updated_at=now() WHERE user_id=$1', [userId, id]);

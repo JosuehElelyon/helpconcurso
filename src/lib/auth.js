@@ -28,7 +28,13 @@ export async function loadUser(req, _res, next) {
   if (t) {
     try {
       const { sub, sv } = jwt.verify(t, config.jwtSecret);
-      const u = await one('SELECT * FROM users WHERE id=$1', [sub]);
+      const u = await one(
+        `SELECT id, name, email, role, email_verified_at, sessao_versao, stars_total, stars_balance,
+                plano, plano_ate, avatar_url, termos_versao, telefone, concurso_alvo, banca_preferida,
+                data_prova, meta_diaria, approved_contribs, rejected_contribs, created_at
+         FROM users WHERE id=$1`,
+        [sub]
+      );
       if (u && (u.sessao_versao || 1) === (sv || 1)) {
         req.user = u;
       }
@@ -64,7 +70,10 @@ export async function issueCode(userId, type) {
 
 // Retorna true se o código confere; incrementa tentativas e invalida após MAX_ATTEMPTS
 export async function consumeCode(userId, type, code) {
-  const tok = await one('SELECT * FROM auth_tokens WHERE user_id=$1 AND type=$2 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1', [userId, type]);
+  const tok = await one(
+    'SELECT id, code_hash, attempts FROM auth_tokens WHERE user_id=$1 AND type=$2 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1',
+    [userId, type]
+  );
   if (!tok) return { ok: false, reason: 'expired' };
   if (tok.attempts >= MAX_ATTEMPTS) return { ok: false, reason: 'attempts' };
   const a = Buffer.from(tok.code_hash), b = Buffer.from(sha(`${userId}:${String(code).trim()}`));

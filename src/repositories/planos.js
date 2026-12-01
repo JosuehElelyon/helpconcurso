@@ -8,14 +8,19 @@ export const listarPedidos = () => many(
    ORDER BY (pp.status = 'pendente') DESC, pp.created_at DESC LIMIT 200`);
 
 export const buscarPedido = (id) =>
-  one(`SELECT pp.*, u.id AS user_id, u.name, u.email, u.plano AS plano_atual, u.plano_ate
+  one(`SELECT pp.id, pp.user_id, pp.plano, pp.periodicidade, pp.valor, pp.status, pp.gateway, pp.gateway_id,
+              u.name, u.email, u.plano AS plano_atual, u.plano_ate
        FROM plano_pedidos pp JOIN users u ON u.id = pp.user_id WHERE pp.id = $1`, [id]);
 
 export const buscarPorGatewayId = (gatewayId) =>
-  one(`SELECT pp.*, u.id AS user_id, u.name, u.email, u.plano AS plano_atual, u.plano_ate
+  one(`SELECT pp.id, pp.user_id, pp.plano, pp.periodicidade, pp.valor, pp.status, pp.gateway, pp.gateway_id,
+              u.name, u.email, u.plano AS plano_atual, u.plano_ate
        FROM plano_pedidos pp JOIN users u ON u.id = pp.user_id WHERE pp.gateway_id = $1`, [gatewayId]);
 
-export const pedidoPendente = (id) => one("SELECT * FROM plano_pedidos WHERE id=$1 AND status='pendente'", [id]);
+export const pedidoPendente = (id) => one(
+  "SELECT id, user_id, plano, periodicidade FROM plano_pedidos WHERE id=$1 AND status='pendente'",
+  [id]
+);
 
 export const decidirPedido = (id, status, adminId) =>
   query('UPDATE plano_pedidos SET status=$2, decidido_por=$3, decidido_em=now() WHERE id=$1', [id, status, adminId]);

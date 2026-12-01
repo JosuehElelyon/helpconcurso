@@ -5,11 +5,21 @@ import { one, many, query } from '../db.js';
 const MAPAS = new Set(['favoritas', 'anotacoes', 'respostas_extras', 'revisao_espacada']);
 const mapa = (coluna) => { if (!MAPAS.has(coluna)) throw new Error(`coluna inválida: ${coluna}`); return coluna; };
 
-export const buscar = (id, userId) => one('SELECT * FROM cadernos WHERE id=$1 AND user_id=$2', [id, userId]);
+export const buscar = (id, userId) => one(
+  `SELECT id, user_id, titulo, descricao, banca, orgao, cargo, ano, edital_id, materiais_ids, provas_ids,
+          questoes_extras, respostas_extras, favoritas, anotacoes, revisao_espacada, created_at, updated_at
+   FROM cadernos WHERE id=$1 AND user_id=$2`,
+  [id, userId]
+);
 
-/** Cadernos do aluno com o título do edital (lista da tela). */
+/** Cadernos do aluno com o título do edital (lista da tela, sem textos longos de questoes_extras). */
 export const listarComEdital = (userId, limite = 100) => many(
-  `SELECT c.*, e.titulo AS edital_titulo FROM cadernos c LEFT JOIN editais e ON e.id = c.edital_id
+  `SELECT c.id, c.titulo, c.descricao, c.banca, c.orgao, c.cargo, c.ano, c.edital_id,
+          c.materiais_ids, c.provas_ids, c.respostas_extras, c.favoritas, c.anotacoes,
+          c.revisao_espacada, c.created_at, c.updated_at, e.titulo AS edital_titulo,
+          (SELECT coalesce(jsonb_agg(jsonb_build_object('id', q->'id', 'gabarito', q->'gabarito', 'anulada', q->'anulada')), '[]'::jsonb)
+           FROM jsonb_array_elements(coalesce(c.questoes_extras, '[]'::jsonb)) q) AS questoes_extras
+   FROM cadernos c LEFT JOIN editais e ON e.id = c.edital_id
    WHERE c.user_id = $1 ORDER BY c.updated_at DESC LIMIT $2`, [userId, limite]);
 
 export const inserir = ({ userId, titulo, descricao, banca, orgao, cargo, ano, editalId, materiaisIds, provasIds }) => one(

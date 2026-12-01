@@ -3,10 +3,19 @@
 import { one, many, query } from '../db.js';
 import { questaoValida } from '../lib/questoes-validas.js';
 
-export const buscar = (id) => one('SELECT * FROM provas WHERE id=$1', [id]);
+const COLUNAS_PROVA_INTERNA = `id, banca, banca_informada, orgao, cargo, ano, titulo, file_name, file_key, gabarito_name, gabarito_key,
+  sha256, status, error, source, uploaded_by, needs_ocr, ocr_done, page_count, text, gabarito_text, materias, num_questoes,
+  review_note, reviewed_at, auto_approved, security, security_override, ai_batch_id, attempts, duplicate_of,
+  official_url, oficial_confirmado, official_url_tipo, gabarito_definitivo, gabarito_definitivo_url,
+  gabarito_definitivo_confirmado, consenso_concluido, created_at`;
+
+export const buscar = (id) => one(`SELECT ${COLUNAS_PROVA_INTERNA} FROM provas WHERE id=$1`, [id]);
 
 /** Prova que o aluno pode usar: pronta (pública) ou enviada por ele. */
-export const buscarAcessivel = (id, userId) => one("SELECT * FROM provas WHERE id=$1 AND (status='READY' OR uploaded_by=$2)", [id, userId]);
+export const buscarAcessivel = (id, userId) => one(
+  "SELECT id, banca, orgao, cargo, ano, titulo, file_name, status, uploaded_by FROM provas WHERE id=$1 AND (status='READY' OR uploaded_by=$2)",
+  [id, userId]
+);
 
 export const prontasPorIds = (ids) => (ids.length ? many(
   `SELECT id, banca, titulo, file_name, orgao, cargo, ano, status FROM provas WHERE id = ANY($1::uuid[]) AND status = 'READY'`, [ids]) : Promise.resolve([]));
@@ -126,9 +135,13 @@ export const comImpressaoDigital = (banca, excetoId, status) => many(
   [banca, excetoId, status]);
 
 /** Prova com nome e e-mail de quem enviou (para o aviso por e-mail). */
-export const comAutor = (id) => one('SELECT p.*, u.email, u.name FROM provas p JOIN users u ON u.id=p.uploaded_by WHERE p.id=$1', [id]);
+export const comAutor = (id) => one(
+  `SELECT p.id, p.source, p.status, p.titulo, p.file_name, p.banca, p.review_note, u.email, u.name
+   FROM provas p JOIN users u ON u.id=p.uploaded_by WHERE p.id=$1`,
+  [id]
+);
 
-export const buscarPronta = (id) => one("SELECT * FROM provas WHERE id=$1 AND status='READY'", [id]);
+export const buscarPronta = (id) => one("SELECT id, banca, text, gabarito_text FROM provas WHERE id=$1 AND status='READY'", [id]);
 
 export const marcarGabaritoDefinitivo = (id, { url, confirmado, texto }) => query(
   `UPDATE provas SET gabarito_definitivo=true, gabarito_definitivo_url=$2, gabarito_definitivo_confirmado=$3,
@@ -176,14 +189,28 @@ export const definirGabaritoDefinitivo = (id, { gabarito, alteradaPelaBanca, mud
    WHERE id=$1`, [id, gabarito, !!alteradaPelaBanca, !!mudou, antes || null, motivo || null]);
 
 // ---------- Admin: base de provas ----------
-const COM_AUTOR = 'SELECT p.*, u.name AS uploader_name, u.email AS uploader_email FROM provas p LEFT JOIN users u ON u.id=p.uploaded_by';
+const COLUNAS_ADMIN_BASE = `p.id, p.banca, p.banca_informada, p.orgao, p.cargo, p.ano, p.titulo, p.file_name, p.gabarito_name,
+  p.status, p.error, p.source, p.needs_ocr, p.page_count, p.materias, p.num_questoes, p.review_note, p.auto_approved,
+  p.official_url, p.oficial_confirmado, p.official_url_tipo, p.gabarito_definitivo, p.gabarito_definitivo_url,
+  p.gabarito_definitivo_confirmado, p.consenso_concluido, p.duplicate_of, p.created_at,
+  u.name AS uploader_name, u.email AS uploader_email`;
 
 export const listarParaAdmin = ({ banca = null, status = null } = {}) =>
-  many(`${COM_AUTOR} WHERE ($1::text IS NULL OR p.banca=$1) AND ($2::text IS NULL OR p.status=$2) ORDER BY p.created_at DESC LIMIT 500`, [banca, status]);
+  many(
+    `SELECT ${COLUNAS_ADMIN_BASE}, jsonb_build_object('decision', p.security->'decision') AS security
+     FROM provas p LEFT JOIN users u ON u.id=p.uploaded_by
+     WHERE ($1::text IS NULL OR p.banca=$1) AND ($2::text IS NULL OR p.status=$2)
+     ORDER BY p.created_at DESC LIMIT 500`,
+    [banca, status]
+  );
 
 export const contagemPorStatus = () => many('SELECT status, count(*)::int AS n FROM provas GROUP BY status');
 
-export const detalheParaAdmin = (id) => one(`${COM_AUTOR} WHERE p.id=$1`, [id]);
+export const detalheParaAdmin = (id) => one(
+  `SELECT ${COLUNAS_ADMIN_BASE}, p.security, p.classification, p.analysis, left(p.text, 6000) AS text
+   FROM provas p LEFT JOIN users u ON u.id=p.uploaded_by WHERE p.id=$1`,
+  [id]
+);
 
 /** Questões com gabarito em disputa entre os modelos do consenso. */
 export const divergencias = () => many(
@@ -211,11 +238,17 @@ export const gabaritoEmUso = async (key) => !!(await one('SELECT 1 FROM provas W
 
 // ---------- Aluno: minhas provas e vínculo com edital ----------
 
-export const doAutorOuAdmin = (id, userId, isAdmin) => one('SELECT * FROM provas WHERE id=$1 AND (uploaded_by=$2 OR $3)', [id, userId, !!isAdmin]);
+export const doAutorOuAdmin = (id, userId, isAdmin) => one(
+  'SELECT id, banca, orgao, cargo, ano, titulo, file_name, status, uploaded_by FROM provas WHERE id=$1 AND (uploaded_by=$2 OR $3)',
+  [id, userId, !!isAdmin]
+);
 
 /** Provas que o aluno enviou, com o edital DELE ligado a cada uma (edital_id/edital_titulo). */
 export const minhasComEdital = (userId) => many(
-  `SELECT p.*, ed.edital_id, ed.titulo AS edital_titulo FROM provas p
+  `SELECT p.id, p.banca, p.orgao, p.cargo, p.ano, p.titulo, p.file_name, p.status,
+          p.official_url, p.oficial_confirmado, p.official_url_tipo, p.review_note, p.num_questoes, p.created_at,
+          ed.edital_id, ed.titulo AS edital_titulo
+   FROM provas p
    LEFT JOIN LATERAL (SELECT pe.edital_id, e.titulo FROM provas_editais pe JOIN editais e ON e.id = pe.edital_id
                       WHERE pe.prova_id = p.id AND pe.user_id = $1 ORDER BY pe.created_at DESC LIMIT 1) ed ON true
    WHERE p.uploaded_by=$1 ORDER BY p.created_at DESC LIMIT 200`, [userId]);
