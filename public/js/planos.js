@@ -1,6 +1,7 @@
 // Front do HelpConcurso — Planos.
 // Módulo gerado a partir do antigo public/app.js (item 10); entrada: public/app.js.
 import { brl } from './conta.js';
+import { skeletonTela } from './components/Skeleton.js';
 import { S } from './estado.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
@@ -9,7 +10,7 @@ import { esc, on } from './util.js';
 // ---------- Planos ----------
 function viewPlanos() {
   const d = S.planosData;
-  if (!d) return '<div class="progress-box"><div class="spinner"></div><div class="hint">Carregando planos…</div></div>';
+  if (!d) return skeletonTela('planos', 'Carregando planos…');
   const anual = S.planoPeriodo === 'anual';
   const ordem = d.planos.map((p) => p.id);
   const atual = d.atual;
@@ -55,9 +56,9 @@ function viewPlanos() {
       </tbody></table>
     </div>
     <div class="faq">
-      <details class="card card-pad"><summary>Como funciona o pagamento?</summary><p>O pagamento é feito via Pix instantâneo através do Mercado Pago. Assim que o pagamento é confirmado pelo banco (em poucos segundos), seu plano é ativado automaticamente. Caso prefira, nossa equipe também pode auxiliar via e-mail.</p></details>
-      <details class="card card-pad"><summary>A assinatura renova sozinha?</summary><p>Não. O plano vale até o fim do período pago (1 mês ou 1 ano). Depois, se você não renovar, a conta volta para o plano Grátis sem perder nada do que já criou.</p></details>
-      <details class="card card-pad"><summary>Ganho gerações extras sem pagar?</summary><p>Sim. Cada prova que você envia e é aprovada na base, e as estrelas que você acumula, viram simulados extras em qualquer plano.</p></details>
+      <details class="card card-pad"><summary>Como funciona o pagamento?</summary><p>Você pode pagar via Pix instantâneo ou no cartão de crédito salvo (com renovação automática) pelo Mercado Pago. Assim que confirmado, seu plano é ativado na hora.</p></details>
+      <details class="card card-pad"><summary>A assinatura renova sozinha?</summary><p>Com cartão de crédito ativo em Minha conta, sim — e você pode pausar a recorrência a qualquer momento. No Pix, o plano vale até o fim do período contratado sem cobrança automática.</p></details>
+      <details class="card card-pad"><summary>Ganho gerações extras ou desconto com estrelas?</summary><p>Sim. Estrelas acumuladas por contribuições verificadas podem ser trocadas por gerações extras ou usadas como desconto ao assinar um plano.</p></details>
     </div>`;
 }
 
@@ -67,13 +68,41 @@ function ligarPlanos() {
   on('[data-upgrade]', 'click', (e) => {
     const p = S.planosData.planos.find((x) => x.id === e.currentTarget.dataset.upgrade);
     const anual = S.planoPeriodo === 'anual';
+    const valorBase = Number(anual ? p.precoAnual : p.precoMensal);
+    const cfgEst = S.planosData?.descontoEstrelas || { porReal: 10, descontoMaxPct: 30, saldo: 0 };
+    const saldoEst = Number(S.conta?.gamificacao?.estrelasSaldo ?? S.stars?.balance ?? cfgEst.saldo ?? 0);
+    const porReal = Number(cfgEst.porReal || 10);
+    const maxPct = Number(cfgEst.descontoMaxPct || 30);
+    const tetoDesc = Math.min(Math.floor(valorBase * (maxPct / 100) * 100) / 100, Math.max(0, valorBase - 1));
+    const estrelasUsaveis = Math.max(0, Math.min(saldoEst, Math.floor(tetoDesc * porReal + 1e-6)));
+    const descontoVal = Number((estrelasUsaveis / porReal).toFixed(2));
+    const cartoesAtivos = (S.conta?.cartoes || []).filter((c) => c.recorrenteAtivo);
+
     S.modal = {
       title: `Plano ${p.nome} · ${anual ? 'anual' : 'mensal'}`,
-      html: `<p style="margin-top:0">Valor: <b>${brl(anual ? p.precoAnual : p.precoMensal)}</b> ${anual ? 'por ano' : 'por mês'}.</p>
-        <div class="banner info">${ic('info', 'sm')}<div>Ao confirmar, nossa equipe recebe o seu pedido e envia as instruções de pagamento para <b>${esc(S.user.email)}</b>. O plano é ativado assim que o pagamento for confirmado.</div></div>
+      html: `<p style="margin-top:0">Valor: <b id="upgradeValorLabel" data-base="${valorBase}" data-final="${Number((valorBase - descontoVal).toFixed(2))}">${brl(valorBase)}</b> ${anual ? 'por ano' : 'por mês'}.</p>
+        ${estrelasUsaveis > 0 ? `<label class="row" style="gap:8px;align-items:center;margin:10px 0;padding:10px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-2);cursor:pointer">
+          <input type="checkbox" id="chkUsarEstrelas">
+          <span>Usar <b>${estrelasUsaveis}</b> ★ para abater <b>-${brl(descontoVal)}</b> (fica <b>${brl(valorBase - descontoVal)}</b>)</span>
+        </label>` : ''}
+        ${cartoesAtivos.length ? `<div class="field" style="margin:10px 0">
+          <label for="upgradeMetodo">Forma de pagamento</label>
+          <select class="input" id="upgradeMetodo">
+            <option value="pix">Pix instantâneo (sem renovação automática)</option>
+            ${cartoesAtivos.map((c) => `<option value="${esc(c.id)}">Cartão ${esc(c.brand.toUpperCase())} •••• ${esc(c.last4)} (assinatura recorrente)</option>`).join('')}
+          </select>
+        </div>` : ''}
+        <div class="banner info">${ic('info', 'sm')}<div>Ao confirmar, geramos sua cobrança (ou enviamos as instruções para <b>${esc(S.user.email)}</b>). O plano é ativado assim que o pagamento for confirmado.</div></div>
         <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn btn-ghost" data-mclose2>Voltar</button><button class="btn btn-primary" id="confirmUpgrade" data-plano="${p.id}">${ic('check', 'sm')} Confirmar pedido</button></div>`,
     };
     render();
+    const chk = document.getElementById('chkUsarEstrelas');
+    const lbl = document.getElementById('upgradeValorLabel');
+    if (chk && lbl) {
+      chk.onchange = () => {
+        lbl.textContent = brl(chk.checked ? Number(lbl.dataset.final) : Number(lbl.dataset.base));
+      };
+    }
   });
 }
 

@@ -95,7 +95,7 @@ export async function executarGeracao({ user, dados: b, material: m, caderno, co
     const editalId = m.edital_id || caderno?.edital_id || null;
     const provasIds = Array.isArray(caderno?.provas_ids) ? caderno.provas_ids : [];
     let knowledge;
-    try { knowledge = await getKnowledge(b.banca, b.materia, 6, editalId, topicHint, provasIds); }
+    try { knowledge = await getKnowledge(b.banca, b.materia, 6, editalId, topicHint, provasIds, user.id); }
     catch (e) { console.warn('[gerar] sem conhecimento da banca:', e.message); knowledge = SEM_CONHECIMENTO; }
 
     const formato = BANCA[b.banca].formato;
@@ -201,7 +201,7 @@ export async function executarRevanche(ctx, { emitir = () => {}, signal } = {}) 
   const { user, qtd, base, originalSet, banca, materia, assunto, cadernoId, editalId, cotaUsada } = ctx;
   try {
     let knowledge;
-    try { knowledge = await getKnowledge(banca, materia, 4); } catch { knowledge = SEM_CONHECIMENTO; }
+    try { knowledge = await getKnowledge(banca, materia, 4, null, assunto, [], user.id); } catch { knowledge = SEM_CONHECIMENTO; }
     const formato = BANCA[banca].formato;
     emitir({ type: 'stage', stage: 'analisando_pontos_cegos' });
 

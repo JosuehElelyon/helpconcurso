@@ -190,3 +190,46 @@ export async function removerCartaoClienteMercadoPago({ customerId, cardId }) {
     });
   } catch { /* remoção remota é best-effort; registro local já foi removido */ }
 }
+
+/** Cobra uma assinatura usando cartão salvo no Customer do Mercado Pago (ou token novo de cartão). */
+export async function criarPagamentoCartaoSalvo({ pedidoId, valor, descricao, customerId, cardId = null, brand = null, email, token = null }) {
+  const accessToken = config.mercadopago.accessToken;
+  if (!accessToken || (!customerId && !token)) {
+    return { ativo: false, aprovado: false, status: 'pending', statusDetail: null, gatewayId: null, gatewayRaw: null };
+  }
+
+  const payload = {
+    transaction_amount: Number(Number(valor).toFixed(2)),
+    description: String(descricao || 'HelpConcurso — Assinatura de Plano').slice(0, 120),
+    installments: 1,
+    payer: customerId ? { type: 'customer', id: customerId, email } : { email },
+    external_reference: String(pedidoId),
+    notification_url: `${config.appUrl}/api/v1/webhooks/mercadopago`,
+  };
+  if (token) payload.token = token;
+  if (cardId && !token) payload.payer.card_id = cardId;
+  if (brand && brand !== 'outro') payload.payment_method_id = brand;
+
+  const res = await fetch(`${MP_API_URL}/v1/payments`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      'X-Idempotency-Key': String(pedidoId),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || `Falha na cobrança do cartão (Mercado Pago ${res.status}).`);
+  }
+
+  return {
+    ativo: true,
+    aprovado: data.status === 'approved',
+    status: data.status || 'pending',
+    statusDetail: data.status_detail || null,
+    gatewayId: data.id ? String(data.id) : null,
+    gatewayRaw: data,
+  };
+}

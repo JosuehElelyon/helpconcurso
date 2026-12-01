@@ -1,22 +1,26 @@
 // Front do HelpConcurso — Minha conta.
 // Módulo gerado a partir do antigo public/app.js (item 10); entrada: public/app.js.
-import { ContaPainel, modalCartaoRecorrenteHtml, modalRedefinirSenhaHtml } from './components/ContaPainel.js';
+import { ContaPainel, modalCartaoRecorrenteHtml, modalChaveIaHtml, modalRedefinirSenhaHtml } from './components/ContaPainel.js';
+import { skeletonTela } from './components/Skeleton.js';
 import { S } from './estado.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
 import { $, API, API_ORIGEM, api, esc, on, toast } from './util.js';
 
 // ---------- Minha conta ----------
-async function loadConta() {
+async function loadConta(opts) {
   try {
-    S.conta = await api('/me/conta');
+    S.conta = await api('/me/conta', opts);
     if (S.user) Object.assign(S.user, { name: S.conta.perfil.name, avatarUrl: S.conta.perfil.avatarUrl, plano: { id: S.conta.plano.id, nome: S.conta.plano.nome } });
   } catch (e) { toast(e.message); }
   if (['conta', 'planos'].includes(S.view)) render();
 }
 async function loadPlanos() {
-  try { S.planosData = await api('/me/planos'); } catch (e) { toast(e.message); }
-  await loadConta();
+  try {
+    const [planos] = await Promise.all([api('/me/planos'), loadConta()]);
+    S.planosData = planos;
+  } catch (e) { toast(e.message); }
+  if (S.view === 'planos') render();
 }
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const diasAte = (iso) => { if (!iso) return null; const d = Math.ceil((new Date(iso + 'T12:00:00') - new Date()) / 86400000); return d; };
@@ -111,7 +115,7 @@ function carregarSdkMercadoPago() {
 
 function viewConta() {
   const c = S.conta;
-  if (!c) return '<div class="progress-box"><div class="spinner"></div><div class="hint">Carregando sua conta…</div></div>';
+  if (!c) return skeletonTela('conta', 'Carregando sua conta…');
   return ContaPainel({
     conta: c,
     bancas: S.bancas || [],
@@ -189,7 +193,7 @@ function ligarConta() {
   on('#btnAbrirModalSenha', 'click', () => {
     S.modal = { title: 'Redefinir senha', html: modalRedefinirSenhaHtml() };
     render();
-    setTimeout(() => $('#sAtual')?.focus(), 40);
+    $('#sAtual')?.focus();
   });
 
   const sf = $('#senhaFormModal');
@@ -215,7 +219,7 @@ function ligarConta() {
       html: modalCartaoRecorrenteHtml(S.conta?.perfil?.name || S.user?.name || ''),
     };
     render();
-    setTimeout(() => $('#ccNum')?.focus(), 40);
+    $('#ccNum')?.focus();
   };
   on('#btnAbrirModalCartao', 'click', abrirModalCartao);
   on('#btnAbrirModalCartaoEmpty', 'click', abrirModalCartao);
@@ -313,6 +317,111 @@ function ligarConta() {
     } catch (err) { toast(err.message); }
   });
 
+  const abrirModalByok = (providerId = '') => {
+    const providers = S.conta?.iaConfig?.providers || [];
+    S.modal = {
+      title: providerId ? 'Atualizar chave de IA' : 'Conectar chave própria de IA (BYOK)',
+      html: modalChaveIaHtml(providers, providerId),
+    };
+    render();
+    $('#byokApiKey')?.focus();
+  };
+  on('#btnAbrirModalIa', 'click', () => abrirModalByok(''));
+  on('[data-byok-edit]', 'click', (e) => abrirModalByok(e.currentTarget.dataset.byokEdit || ''));
+
+  const byokSel = $('#byokProvider');
+  if (byokSel) {
+    byokSel.onchange = () => {
+      const providers = S.conta?.iaConfig?.providers || [];
+      const meta = providers.find((p) => p.id === byokSel.value);
+      if (!meta) return;
+      const keyInp = $('#byokApiKey');
+      const modelInp = $('#byokModel');
+      const hintEl = $('#byokProviderHint');
+      if (keyInp) keyInp.placeholder = meta.placeholder || 'Cole sua API key aqui';
+      if (modelInp) modelInp.placeholder = `Padrão automático (ex.: ${meta.fastModel || 'modelo padrão'})`;
+      if (hintEl) hintEl.textContent = meta.dica || '';
+    };
+  }
+
+  on('#btnTestarByokModal', 'click', async () => {
+    const provider = $('#byokProvider')?.value;
+    const apiKey = ($('#byokApiKey')?.value || '').trim();
+    const model = ($('#byokModel')?.value || '').trim() || null;
+    const statusEl = $('#byokTestStatus');
+    if (!apiKey || apiKey.length < 12) return toast('Cole a chave de API antes de testar.');
+    if (statusEl) statusEl.textContent = 'Testando conexão com o provedor…';
+    try {
+      const res = await api('/me/ia/testar', { method: 'POST', body: { provider, apiKey, model } });
+      if (res.conta) S.conta = res.conta;
+      const r = res.resultado || {};
+      if (r.ok) {
+        if (statusEl) statusEl.innerHTML = `<span style="color:var(--ok)">✓ Conexão validada (${esc(r.model)} · ${r.latenciaMs || 1}ms)${r.mocked ? ' [modo simulado]' : ''}</span>`;
+        toast('Conexão validada com sucesso!');
+      } else {
+        if (statusEl) statusEl.innerHTML = `<span style="color:var(--err)">✗ ${esc(r.error || 'Chave rejeitada pelo provedor.')}</span>`;
+      }
+    } catch (err) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--err)">✗ ${esc(err.message)}</span>`;
+    }
+  });
+
+  const byokForm = $('#byokFormModal');
+  if (byokForm) {
+    byokForm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const provider = $('#byokProvider')?.value;
+      const apiKey = ($('#byokApiKey')?.value || '').trim();
+      const modeloPreferido = ($('#byokModel')?.value || '').trim() || null;
+      const active = !!$('#byokActive')?.checked;
+      if (apiKey.length < 12) return toast('Informe uma chave de API válida (mínimo 12 caracteres).');
+      const btn = $('#btnSalvarByokModal');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner sm"></span> Salvando…'; }
+      try {
+        const res = await api('/me/ia', { method: 'PUT', body: { provider, apiKey, modeloPreferido, active } });
+        if (res.conta) S.conta = res.conta;
+        S.modal = null;
+        toast('Chave de IA criptografada e salva!');
+        render();
+      } catch (err) {
+        toast(err.message || 'Não foi possível salvar a chave.');
+        if (btn) { btn.disabled = false; btn.innerHTML = `${ic('check', 'sm')} Salvar chave`; }
+      }
+    };
+  }
+
+  on('[data-byok-toggle]', 'click', async (e) => {
+    const provider = e.currentTarget.dataset.byokToggle;
+    const active = e.currentTarget.dataset.byokNext === '1';
+    try {
+      const res = await api(`/me/ia/${encodeURIComponent(provider)}`, { method: 'PATCH', body: { active } });
+      if (res.conta) S.conta = res.conta;
+      toast(active ? 'Chave própria ativada.' : 'Chave própria pausada.');
+      render();
+    } catch (err) { toast(err.message); }
+  });
+
+  on('[data-byok-test]', 'click', async (e) => {
+    const provider = e.currentTarget.dataset.byokTest;
+    try {
+      const res = await api('/me/ia/testar', { method: 'POST', body: { provider } });
+      if (res.conta) S.conta = res.conta;
+      const r = res.resultado || {};
+      toast(r.ok ? `Conexão com ${provider} validada (${r.model})!` : `Falha no teste: ${r.error || 'chave inválida'}`);
+      render();
+    } catch (err) { toast(err.message); }
+  });
+
+  on('[data-byok-del]', 'click', async (e) => {
+    const provider = e.currentTarget.dataset.byokDel;
+    try {
+      const res = await api(`/me/ia/${encodeURIComponent(provider)}`, { method: 'DELETE' });
+      if (res.conta) S.conta = res.conta;
+      toast('Chave removida da sua conta.');
+      render();
+    } catch (err) { toast(err.message); }
+  });
+
   on('#btnExportarDados', 'click', async () => {
     try {
       const r = await fetch(API + '/me/exportar', { credentials: API_ORIGEM ? 'include' : 'same-origin' });
@@ -387,14 +496,14 @@ function exibirModalPix(ped) {
   // Polling a cada 3.5 segundos para detectar confirmação do webhook
   timerPix = setInterval(async () => {
     try {
-      const res = await api('/me/conta/upgrade');
+      const res = await api('/me/conta/upgrade', { ttlMs: 0 });
       if (!res.pedido || res.pedido.status === 'aprovado') {
         pararPollingPix();
         toast('🎉 Pagamento aprovado! Seu plano já está ativo.');
         try {
-          const { user } = await api('/auth/me');
+          const { user } = await api('/auth/me', { ttlMs: 0 });
           if (user) S.user = user;
-          await loadConta();
+          await loadConta({ ttlMs: 0 });
         } catch {}
         S.modal = null;
         render();
@@ -412,9 +521,25 @@ function exibirModalPix(ped) {
 function ligarContaEPlanos() {
   on('#confirmUpgrade', 'click', async (e) => {
     const plano = e.currentTarget.dataset.plano;
+    const usarEstrelas = Boolean(document.getElementById('chkUsarEstrelas')?.checked);
+    const metodoSel = document.getElementById('upgradeMetodo')?.value || 'pix';
+    const body = {
+      plano,
+      periodicidade: S.planoPeriodo,
+      usarEstrelas,
+      metodoPagamento: metodoSel === 'pix' ? 'pix' : 'cartao',
+      ...(metodoSel !== 'pix' ? { cartaoId: metodoSel } : {}),
+    };
     try {
-      const r = await api('/me/conta/upgrade', { method: 'POST', body: { plano, periodicidade: S.planoPeriodo } });
+      const r = await api('/me/conta/upgrade', { method: 'POST', body });
       S.conta = r.conta;
+      if (r.pedido?.status === 'aprovado') {
+        S.modal = null;
+        if (S.user && r.conta?.plano) S.user.plano = { id: r.conta.plano.id, nome: r.conta.plano.nome };
+        toast('🎉 Pagamento aprovado! Seu plano já está ativo com renovação recorrente.');
+        render();
+        return;
+      }
       if (r.pedido && (r.pedido.pixCopiaCola || r.pedido.pixQrCodeBase64)) {
         exibirModalPix(r.pedido);
         return;

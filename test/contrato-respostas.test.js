@@ -97,6 +97,7 @@ test('Item 8: respostas das rotas principais batem com o contrato OpenAPI', asyn
   await conferir('get', '/me/desempenho', '/me/desempenho');
   await conferir('get', '/me/estrelas', '/me/estrelas');
   await conferir('get', '/me/planos', '/me/planos');
+  await conferir('get', '/me/ia', '/me/ia');
 });
 
 test('Item 8: toda rota com resposta documentada foi conferida (ou tem motivo para não ser)', () => {

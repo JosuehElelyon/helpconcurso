@@ -14,6 +14,7 @@ const env = (k, d) => (process.env[k] ? process.env[k] : d);
 // Fornecedores de IA conhecidos: nome jurídico/comercial e onde o tratamento ocorre
 const EMPRESAS = {
   anthropic: { nome: 'Anthropic, PBC', pais: 'Estados Unidos' },
+  openai: { nome: 'OpenAI, LLC', pais: 'Estados Unidos' },
   gemini: { nome: 'Google LLC (API Gemini)', pais: 'Estados Unidos' },
   groq: { nome: 'Groq, Inc.', pais: 'Estados Unidos' },
   openrouter: { nome: 'OpenRouter, Inc. (encaminha a modelos de terceiros)', pais: 'Estados Unidos' },
@@ -22,6 +23,8 @@ const EMPRESAS = {
   sambanova: { nome: 'SambaNova Systems, Inc.', pais: 'Estados Unidos' },
   mistral: { nome: 'Mistral AI', pais: 'França' },
   huggingface: { nome: 'Hugging Face, Inc.', pais: 'Estados Unidos' },
+  together: { nome: 'Together Computer, Inc.', pais: 'Estados Unidos' },
+  deepseek: { nome: 'DeepSeek', pais: 'exterior' },
 };
 const LOCAIS = new Set(['fcc', 'ollama', 'mock']); // rodam na própria máquina (desenvolvimento): não são operadores
 
@@ -86,8 +89,8 @@ export function operadoresDeInfraestrutura() {
     out.push({ fornecedor: r2 ? 'Cloudflare, Inc. (R2)' : aws ? 'Amazon Web Services (S3)' : `Armazenamento de arquivos (${new URL(s3).host})`, pais: 'Estados Unidos',
       finalidade: 'Guarda dos arquivos enviados (materiais, editais, provas, foto de perfil)', dados: 'Arquivos enviados' });
   }
-  const hospedagem = env('LGPD_HOSPEDAGEM', '');
-  if (hospedagem) out.push({ fornecedor: hospedagem, pais: env('LGPD_HOSPEDAGEM_PAIS', 'a confirmar'), finalidade: 'Hospedagem da aplicação e do banco de dados', dados: 'Todos os dados da plataforma' });
+  const hospedagem = env('LGPD_HOSPEDAGEM', config.lgpd?.hospedagem || '');
+  if (hospedagem) out.push({ fornecedor: hospedagem, pais: env('LGPD_HOSPEDAGEM_PAIS', config.lgpd?.hospedagemPais || 'a confirmar'), finalidade: 'Hospedagem da aplicação e do banco de dados', dados: 'Todos os dados da plataforma' });
   if (process.env.CLOUDFLARE_TUNNEL_TOKEN) out.push({ fornecedor: 'Cloudflare, Inc. (túnel HTTPS)', pais: 'Estados Unidos', finalidade: 'Acesso seguro pela internet', dados: 'Tráfego da navegação (criptografado)' });
   return out;
 }
@@ -104,14 +107,14 @@ export function obterTermosEPrivacidade() {
   const ia = operadoresDeIA();
   const infra = operadoresDeInfraestrutura();
   // Contato público de privacidade: LGPD_CONTATO; na falta, o remetente dos e-mails (já visível ao aluno). Nunca o e-mail do admin.
-  const contato = env('LGPD_CONTATO', (String(config.smtp.from).match(/<([^>]+)>/) || [])[1] || '');
+  const contato = env('LGPD_CONTATO', config.lgpd?.contato || (String(config.smtp.from).match(/<([^>]+)>/) || [])[1] || '');
   const exterior = [...new Set([...ia, ...infra].map((o) => o.pais).filter((p) => p && p !== 'Brasil' && p !== 'a confirmar'))];
 
   return {
     versao: versaoAtual(ia, infra),
     atualizadoEm: BASE_VERSAO,
-    controlador: { nome: env('LGPD_CONTROLADOR', 'HelpConcurso'), contato },
-    encarregado: { nome: env('LGPD_ENCARREGADO', 'Responsável pelo HelpConcurso'), contato },
+    controlador: { nome: env('LGPD_CONTROLADOR', config.lgpd?.controlador || 'HelpConcurso'), contato },
+    encarregado: { nome: env('LGPD_ENCARREGADO', config.lgpd?.encarregado || 'Responsável pelo HelpConcurso'), contato },
     operadoresIA: ia,
     operadoresInfra: infra,
     secoes: [
@@ -132,6 +135,7 @@ export function obterTermosEPrivacidade() {
       ] },
       { titulo: 'Inteligência artificial', paragrafos: [
         'O seu material de estudo só é enviado aos fornecedores de IA autorizados para conteúdo do aluno (lista abaixo, "recebe: seu material"). Documentos públicos (provas e editais) podem ser processados por outros fornecedores, inclusive em cota gratuita.',
+        'Caso você opte por conectar sua própria chave de IA (BYOK) em "Minha conta", a chave é protegida com criptografia autenticada (AES-256-GCM) no servidor e as suas requisições seguem diretamente para o provedor escolhido por você.',
       ] },
       { titulo: 'Transferência internacional', paragrafos: [
         exterior.length

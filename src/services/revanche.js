@@ -77,9 +77,33 @@ export async function coletarQuestoesErradas({ userId, setId = null, indices = [
       if (base.length >= MAX_BASE) break;
     }
   } else if (caderno && keys.length) {
-    for (const key of keys.slice(0, MAX_BASE)) {
-      const found = await questaoDoCaderno(caderno, key, userId);
-      if (found && errou(found.q, found.resposta)) base.push(paraBase(found.q, found.resposta, key, found.set || caderno));
+    const alvoKeys = keys.slice(0, MAX_BASE).map((k) => String(k || ''));
+    const setIds = [...new Set(alvoKeys
+      .filter((k) => k.startsWith('set:'))
+      .map((k) => k.split(':')[1])
+      .filter((id) => UUID.test(id)))];
+    const sets = await simuladosRepo.listarPorIdsDoCaderno(setIds, userId, caderno.id);
+    const setsPorId = new Map(sets.map((s) => [String(s.id), s]));
+    const extras = Array.isArray(caderno.questoes_extras) ? caderno.questoes_extras : [];
+    const extrasPorId = new Map(extras.map((x) => [String(x.id), x]));
+    const situacao = await carregarSituacaoOficial([...sets.map((s) => s.questoes), extras]);
+    const setsAjustados = new Map(sets.map((s) => [String(s.id), situacao(s.questoes)]));
+    const extrasAjustados = new Map(situacao(extras).map((q) => [String(q.id), q]));
+
+    for (const key of alvoKeys) {
+      if (key.startsWith('set:')) {
+        const [, setId, idxStr] = key.split(':');
+        const idx = Number(idxStr);
+        const s = Number.isInteger(idx) && idx >= 0 ? setsPorId.get(setId) : null;
+        const q = s ? (setsAjustados.get(setId) || [])[idx] : null;
+        const resposta = s ? (s.respostas || {})[String(idx)] ?? null : null;
+        if (q && errou(q, resposta)) base.push(paraBase(q, resposta, key, s));
+      } else if (key.startsWith('extra:')) {
+        const qid = key.slice(6);
+        const q = extrasAjustados.get(qid) || extrasPorId.get(qid);
+        const resposta = (caderno.respostas_extras || {})[qid] ?? null;
+        if (q && errou(q, resposta)) base.push(paraBase(q, resposta, key, caderno));
+      }
     }
   } else if (caderno) {
     const sets = await simuladosRepo.recentesDoCaderno(caderno.id, userId, 5);

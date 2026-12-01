@@ -6,10 +6,14 @@ const COLUNAS_INSERIR = ['user_id', 'material_id', 'edital_id', 'caderno_id', 'b
   'respostas', 'finalizado', 'topico_id', 'topico_codigo', 'modo_prova', 'tempo_limite_minutos', 'tempo_gasto_segundos', 'duvidas'];
 const JSONB = new Set(['questoes', 'review_stats', 'estatisticas', 'respostas', 'duvidas']);
 
-export const buscar = (id, userId) => one('SELECT * FROM question_sets WHERE id=$1 AND user_id=$2', [id, userId]);
+const COLUNAS_VISAO = `id, material_id, edital_id, caderno_id, banca, materia, assunto, nivel, formato, arquivo,
+  questoes, respostas, finalizado, modo_prova, tempo_limite_minutos, tempo_gasto_segundos,
+  duvidas, estatisticas, origem, review_stats, created_at`;
+
+export const buscar = (id, userId) => one(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE id=$1 AND user_id=$2`, [id, userId]);
 
 export const listar = (userId, limite = 300) =>
-  many('SELECT * FROM question_sets WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, limite]);
+  many(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2`, [userId, limite]);
 
 /** Insere um simulado; só as colunas informadas (as demais ficam com o padrão do banco). */
 export function inserir(campos) {
@@ -37,7 +41,7 @@ export const excluir = (id, userId) => query('DELETE FROM question_sets WHERE id
 // ---------- Simulados dentro de cadernos ----------
 
 export const listarDoCaderno = (userId, cadernoId) =>
-  many('SELECT * FROM question_sets WHERE user_id=$1 AND caderno_id=$2 ORDER BY created_at DESC', [userId, cadernoId]);
+  many(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE user_id=$1 AND caderno_id=$2 ORDER BY created_at DESC`, [userId, cadernoId]);
 
 /** Simulados do aluno (resumo, para agrupar por caderno na lista). */
 export const listarResumo = (userId, limite = 300) => many(
@@ -84,14 +88,18 @@ export const listarParaPainel = (userId) => many(
   [userId]);
 
 /** Simulado pelo id, sem filtrar dono — só para tarefas de fundo (o dono já foi conferido ao enfileirar). */
-export const buscarParaTarefa = (id) => one('SELECT * FROM question_sets WHERE id=$1', [id]);
+export const buscarParaTarefa = (id) => one('SELECT id, material_id, formato, questoes FROM question_sets WHERE id=$1', [id]);
 
 export const definirQuestoes = (id, questoes) =>
   query('UPDATE question_sets SET questoes=$2, updated_at=now() WHERE id=$1', [id, JSON.stringify(questoes)]);
 
 /** Simulado do aluno que está dentro do caderno informado. */
 export const buscarDoCaderno = (id, userId, cadernoId) =>
-  one('SELECT * FROM question_sets WHERE id=$1 AND user_id=$2 AND caderno_id=$3', [id, userId, cadernoId]);
+  one(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE id=$1 AND user_id=$2 AND caderno_id=$3`, [id, userId, cadernoId]);
+
+export const listarPorIdsDoCaderno = (ids, userId, cadernoId) => (ids.length
+  ? many(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE id = ANY($1::uuid[]) AND user_id=$2 AND caderno_id=$3`, [ids, userId, cadernoId])
+  : Promise.resolve([]));
 
 export const recentesDoCaderno = (cadernoId, userId, limite = 5) =>
-  many('SELECT * FROM question_sets WHERE caderno_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT $3', [cadernoId, userId, limite]);
+  many(`SELECT ${COLUNAS_VISAO} FROM question_sets WHERE caderno_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT $3`, [cadernoId, userId, limite]);

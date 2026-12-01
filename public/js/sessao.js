@@ -18,7 +18,9 @@ async function enterApp(user) {
   try {
     const [b, s] = await Promise.all([api('/bancas'), api('/sets')]);
     Object.assign(S, { bancas: b.bancas, materias: b.materias, niveis: b.niveis, sets: s.sets, loaded: true });
-    await Promise.all([refreshStars({ silent: true }), refreshEditais({ silent: true }), refreshCadernos({ silent: true }), loadHoje()]);
+    const tasks = [refreshStars({ silent: true }), refreshEditais({ silent: true }), refreshCadernos({ silent: true })];
+    if (S.view === 'home') tasks.push(loadHoje());
+    await Promise.all(tasks);
     if (['provas', 'contribuir', 'gerar', 'edital', 'metas', 'conta', 'planos', 'estrelas'].includes(S.view)) { go(S.view); return conferirTermos(); }
   } catch (e) { toast(e.message); }
   render();

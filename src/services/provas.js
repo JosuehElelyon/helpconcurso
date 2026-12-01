@@ -24,6 +24,7 @@ import { promptProvaCheck, promptProvaAnalysis, promptProvaExtract } from '../li
 import { enqueue, registerJob } from '../jobs/queue.js';
 import { sendProvaStatusEmail } from '../lib/mailer.js';
 import { award } from './stars.js';
+import { agendarReconstrucaoBanca } from './knowledge.js';
 
 const ACTIVE = ['CHECKING', 'IN_REVIEW', 'QUEUED', 'PROCESSING', 'BATCH_PENDING', 'READY'];
 const CHUNK = 24000, MAX_CHUNKS = 6;
@@ -206,7 +207,10 @@ export async function rejectProva(id, reviewer, motivo) {
   if (['PROCESSING', 'BATCH_PENDING'].includes(p.status)) throw new HttpError(409, 'A prova está em treino; aguarde terminar ou remova-a.');
   await setStatus(id, 'REJECTED', { review_note: String(motivo || 'Recusada na revisão.').slice(0, 500), reviewed_by: reviewer.id, reviewed_at: new Date() });
   if (p.status === 'IN_REVIEW' && p.source === 'user') await usuariosRepo.registrarRecusa(p.uploaded_by);
-  if (p.status === 'READY') await provasRepo.excluirQuestoes(id);
+  if (p.status === 'READY') {
+    await provasRepo.excluirQuestoes(id);
+    await agendarReconstrucaoBanca(p.banca).catch(() => {});
+  }
   await notify(id);
   return provasRepo.buscar(id);
 }
@@ -369,6 +373,7 @@ async function finalize(p, analysis, questions) {
     consenso_concluido: !teveDivergencia,
   });
   console.log(`[treino] prova ${p.id} pronta: ${saved - flagged} questões (${flagged} descartadas pela segurança, consenso=${!teveDivergencia})`);
+  await agendarReconstrucaoBanca(p.banca).catch(() => {});
   await notify(p.id);
 }
 
@@ -426,6 +431,7 @@ async function relabelProva({ provaId }) {
     }
   }
   console.log(`[rotular] prova ${p.id}: ${rotuladas}/${pendentes.length} questões rotuladas`);
+  if (rotuladas > 0) await agendarReconstrucaoBanca(p.banca).catch(() => {});
 }
 registerJob('prova.relabel', { run: relabelProva, maxAttempts: 3, prioridade: -10 }); // fundo: não atrasa o aluno
 
@@ -602,6 +608,7 @@ export async function aplicarGabaritoDefinitivo({ provaId, user, url, file, text
     }
   }
   await provasRepo.marcarGabaritoDefinitivo(provaId, { url: officialUrl, confirmado: oficialConfirmado, texto: rawText });
+  if (resumo.anuladas || resumo.alteradas || resumo.corrigidas) await agendarReconstrucaoBanca(p.banca).catch(() => {});
   return { prova: await provasRepo.buscar(provaId), resumo };
 }
 

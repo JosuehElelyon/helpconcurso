@@ -1,7 +1,11 @@
 // Repositório de materiais de estudo (tabela materials). Só SQL; toda consulta filtra pelo dono.
 import { one, many, query } from '../db.js';
 
-export const buscar = (id, userId) => one('SELECT * FROM materials WHERE id=$1 AND user_id=$2', [id, userId]);
+export const buscar = (id, userId) => one(
+  `SELECT id, user_id, file_name, pages, text, word_count, materia, assunto, detect, edital_id, edital_match, ocr, created_at
+   FROM materials WHERE id=$1 AND user_id=$2`,
+  [id, userId]
+);
 
 export const definirMateria = (id, materia, assunto) =>
   query('UPDATE materials SET materia=$2, assunto=$3 WHERE id=$1', [id, materia, assunto || null]);
@@ -23,9 +27,12 @@ export const listarParaPainel = (userId) =>
 /** Texto do material pelo id, sem filtrar dono — só para tarefas de fundo (verificação de erro reportado). */
 export const textoParaTarefa = async (id) => (await one('SELECT text FROM materials WHERE id=$1', [id]))?.text ?? null;
 
-/** Materiais do aluno com o texto (lista da tela de materiais). */
-export const listarCompletos = (userId, limite = 100) =>
-  many('SELECT * FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, limite]);
+/** Materiais do aluno com prévia do texto (lista da tela de materiais). */
+export const listarCompletos = (userId, limite = 100) => many(
+  `SELECT id, file_name, pages, word_count, left(text, 1400) AS text, materia, detect, edital_id, edital_match, ocr, created_at
+   FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2`,
+  [userId, limite]
+);
 
 export const inserir = (c) => one(
   `INSERT INTO materials(user_id,file_name,file_key,mime_type,size,pages,text,word_count,materia,detect,edital_id,edital_match,sha256,security,ocr)

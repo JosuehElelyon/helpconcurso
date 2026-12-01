@@ -70,6 +70,7 @@ export const config = {
   // usado nos limites de requisição: valor maior que o real deixa o cliente falsificar o IP pelo X-Forwarded-For.
   trustProxy: num('TRUST_PROXY', 1),
   jwtSecret: env('JWT_SECRET'),
+  byokSecret: env('BYOK_SECRET'),
   databaseUrl: env('DATABASE_URL'),
   databaseSsl: bool('DATABASE_SSL', false),
   adminEmails: list('ADMIN_EMAILS'),
@@ -186,12 +187,22 @@ export const config = {
     avaliacao: num('ESTRELAS_AVALIACAO', 1),
     avaliacoesPorDia: num('ESTRELAS_AVALIACOES_DIA', 20), // teto diário de estrelas por avaliar questões
     porGeracao: num('ESTRELAS_POR_GERACAO', 10),          // custo para trocar estrelas por 1 geração extra
+    porReal: num('ESTRELAS_POR_REAL', 10),                // quantas estrelas dão R$ 1,00 de desconto no plano
+    descontoMaxPct: num('ESTRELAS_DESCONTO_MAX_PCT', 30), // teto % do valor do plano abatido por estrelas
   },
   // Pagamentos (Mercado Pago: Pix e Cartão com liberação automática)
   mercadopago: {
     accessToken: env('MERCADOPAGO_ACCESS_TOKEN'),
     publicKey: env('MERCADOPAGO_PUBLIC_KEY'),
     webhookSecret: env('MERCADOPAGO_WEBHOOK_SECRET'),
+  },
+  // Dados do controlador / encarregado (DPO) exibidos nos Termos e Política de Privacidade (LGPD)
+  lgpd: {
+    controlador: env('LGPD_CONTROLADOR', 'HelpConcurso'),
+    encarregado: env('LGPD_ENCARREGADO', ''),
+    contato: env('LGPD_CONTATO', ''),
+    hospedagem: env('LGPD_HOSPEDAGEM', ''),
+    hospedagemPais: env('LGPD_HOSPEDAGEM_PAIS', 'a confirmar'),
   },
 };
 
@@ -223,5 +234,11 @@ export function assertConfig() {
     process.exit(1);
   }
   if (!config.smtp.host) console.warn('[config] SMTP_HOST vazio: os e-mails serão apenas impressos no console.');
+  if (config.env === 'production') {
+    const contatoLgpd = config.lgpd.contato || (String(config.smtp.from || '').match(/<([^>]+)>/) || [])[1] || '';
+    if (!contatoLgpd || !config.lgpd.encarregado) {
+      console.warn('[config] Produção: defina LGPD_ENCARREGADO e LGPD_CONTATO no .env para os Termos de Uso.');
+    }
+  }
   if (config.registrationMode === 'allowlist') console.log(`[config] cadastro restrito: ${[...config.adminEmails, ...config.allowedEmails].length} e-mail(s) liberado(s)`);
 }

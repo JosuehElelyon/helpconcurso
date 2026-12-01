@@ -5,12 +5,21 @@
 import http from 'node:http';
 import { pool } from './db.js';
 import { prepararInfra, instalarTratadoresDeProcesso } from './bootstrap.js';
-import { startWorker, stopWorker, statusWorker } from './jobs/queue.js';
+import { startWorker, stopWorker, statusWorker, enqueue } from './jobs/queue.js';
+import { config } from './config.js';
 import './jobs/tarefas.js';
 
 instalarTratadoresDeProcesso('worker');
 await prepararInfra();
 await startWorker();
+
+let renovacaoTimer = null;
+if (config.mercadopago.accessToken) {
+  renovacaoTimer = setInterval(() => {
+    enqueue('assinatura.renovar', {}).catch((e) => console.warn('[worker] falha ao agendar renovação:', e.message));
+  }, 6 * 3600 * 1000);
+  renovacaoTimer.unref?.();
+}
 
 const porta = Number(process.env.WORKER_HEALTH_PORT) || 3001;
 const saude = http.createServer(async (req, res) => {
@@ -24,6 +33,7 @@ const saude = http.createServer(async (req, res) => {
 
 async function shutdown(sig) {
   console.log(`[worker] ${sig} recebido, terminando as tarefas em andamento...`);
+  if (renovacaoTimer) clearInterval(renovacaoTimer);
   saude.close();
   await stopWorker();
   await pool.end().catch(() => {});

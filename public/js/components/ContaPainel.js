@@ -62,6 +62,10 @@ export function ContaPainel({
   const uso = conta.uso;
   const g = conta.gamificacao || {};
   const cartoes = Array.isArray(conta.cartoes) ? conta.cartoes : [];
+  const iaConfig = conta.iaConfig || { providers: [], keys: [] };
+  const byokProviders = Array.isArray(iaConfig.providers) ? iaConfig.providers : [];
+  const byokKeys = Array.isArray(iaConfig.keys) ? iaConfig.keys : [];
+  const byokProviderById = new Map(byokProviders.map((pr) => [pr.id, pr]));
   const pat = PATENTES_UI[g.nivelId] || PATENTES_UI.desbravador;
   const prox = g.proximoNivelId ? PATENTES_UI[g.proximoNivelId] : null;
   const membroTxt = p.membroDesde
@@ -247,7 +251,89 @@ export function ContaPainel({
         </section>
       </div>
     </div>
+
+    <!-- 4. Minha IA (chave própria — BYOK) abaixo do grid principal para preservar o alinhamento -->
+    <section class="card card-pad" style="margin-top:16px" aria-label="Minha IA (chave própria)">
+      <div class="acc-section-head">
+        <div>
+          <h3 class="card-title" style="margin:0">${ic('brain', 'sm')} Minha IA (chave própria · BYOK)</h3>
+          <span class="hint">Opcional: conecte sua própria chave (Claude, OpenAI, Gemini, Groq, OpenRouter ou DeepSeek). Ela é criptografada com AES-256-GCM e usada diretamente nas suas gerações.</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnAbrirModalIa" style="white-space:nowrap">
+          ${ic('key', 'sm')} ${byokKeys.length ? '+ Conectar outro provedor' : 'Conectar minha IA'}
+        </button>
+      </div>
+
+      ${byokKeys.length
+        ? `<div class="cc-list" style="margin-top:12px">${byokKeys.map((k) => {
+            const info = byokProviderById.get(k.provider) || { nome: k.provider, fastModel: '' };
+            const testedTxt = k.lastTestedAt
+              ? `Testada em ${new Date(k.lastTestedAt).toLocaleDateString('pt-BR')}${k.lastError ? ` · Erro: ${esc(k.lastError)}` : ' · OK'}`
+              : 'Ainda não testada';
+            return `<div class="cc-item">
+              <div class="cc-item-left">
+                <div class="cc-brand-badge" style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);min-width:86px;padding:0 10px">${esc(info.nome.split(' ')[0])}</div>
+                <div class="cc-item-info">
+                  <div class="cc-item-num">
+                    ${esc(info.nome)} <span class="badge" style="font-size:10.5px">${esc(k.keyMask)}</span>
+                    ${k.modeloPreferido ? `<span class="badge brand" style="font-size:10.5px">${esc(k.modeloPreferido)}</span>` : ''}
+                  </div>
+                  <div class="cc-item-meta">${testedTxt}</div>
+                </div>
+              </div>
+              <div class="cc-item-actions">
+                <button type="button" class="cc-rec-pill ${k.active ? 'on' : ''}" data-byok-toggle="${esc(k.provider)}" data-byok-next="${k.active ? '0' : '1'}" title="${k.active ? 'Pausar uso desta chave' : 'Ativar uso desta chave'}">
+                  <span class="cc-rec-dot"></span>
+                  ${k.active ? 'Ativa' : 'Pausada'}
+                </button>
+                <button type="button" class="btn btn-quiet btn-xs" data-byok-test="${esc(k.provider)}" title="Testar conexão com a chave salva">${ic('refresh', 'sm')} Testar</button>
+                <button type="button" class="btn btn-quiet btn-xs" data-byok-edit="${esc(k.provider)}">Trocar chave</button>
+                <button type="button" class="btn btn-quiet btn-xs danger-soft" data-byok-del="${esc(k.provider)}" title="Remover chave" aria-label="Remover chave ${esc(info.nome)}">${ic('trash', 'sm')}</button>
+              </div>
+            </div>`;
+          }).join('')}</div>`
+        : `<div class="banner info" style="margin-top:12px;font-size:12.5px">
+            ${ic('shield', 'sm')}
+            <div>Nenhuma chave própria conectada. Enquanto não conectar uma chave, suas questões usam normalmente a IA incluída no seu plano.</div>
+          </div>`}
+    </section>
   `;
+}
+
+export function modalChaveIaHtml(providers = [], selectedProvider = '') {
+  const chosen = selectedProvider || providers[0]?.id || 'anthropic';
+  const meta = providers.find((p) => p.id === chosen) || providers[0] || { id: chosen, placeholder: 'sk-...', fastModel: '', docUrl: '', dica: '' };
+  return `<form id="byokFormModal" class="stack" style="gap:12px" novalidate>
+    <p class="hint" style="margin:0">Sua chave é protegida com criptografia autenticada (AES-256-GCM) no servidor e nunca volta para o navegador.</p>
+    <div class="field">
+      <label for="byokProvider">Provedor de IA</label>
+      <select class="select" id="byokProvider">
+        ${providers.map((p) => `<option value="${esc(p.id)}" ${p.id === chosen ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}
+      </select>
+      <span class="hint" id="byokProviderHint">${esc(meta.dica || '')}</span>
+    </div>
+    <div class="field">
+      <label for="byokApiKey">Chave da API (API Key)</label>
+      <input class="input" id="byokApiKey" type="password" autocomplete="off" spellcheck="false" minlength="12" maxlength="512" placeholder="${esc(meta.placeholder || 'Cole sua API key aqui')}" required>
+      ${meta.docUrl ? `<span class="hint" id="byokDocWrap">Onde obter: <a href="${esc(meta.docUrl)}" target="_blank" rel="noopener noreferrer">${esc(meta.docUrl)}</a></span>` : ''}
+    </div>
+    <div class="field">
+      <label for="byokModel">Modelo preferido <span class="hint">(opcional)</span></label>
+      <input class="input" id="byokModel" maxlength="120" placeholder="Padrão automático (ex.: ${esc(meta.fastModel || 'modelo padrão')})">
+    </div>
+    <label class="cc-check-row">
+      <input type="checkbox" id="byokActive" checked>
+      <span>Ativar imediatamente nas minhas gerações e revisões</span>
+    </label>
+    <div id="byokTestStatus" class="hint" style="min-height:18px"></div>
+    <div class="row" style="justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap">
+      <button type="button" class="btn btn-quiet" id="btnTestarByokModal">${ic('refresh', 'sm')} Testar chave</button>
+      <div class="row" style="gap:8px">
+        <button type="button" class="btn btn-ghost" data-mclose2>Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btnSalvarByokModal">${ic('check', 'sm')} Salvar chave</button>
+      </div>
+    </div>
+  </form>`;
 }
 
 export function modalRedefinirSenhaHtml() {

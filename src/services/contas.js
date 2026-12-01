@@ -10,6 +10,7 @@ import { generationQuota } from './quota.js';
 import { criarPedidoUpgrade, obterPedidoPendente, listarCartoesUsuario } from './pagamentos.js';
 import { obterMetas } from './metas.js';
 import { summary as resumoEstrelas } from './stars.js';
+import { listarConfigIa } from './byok.js';
 import * as contas from '../repositories/contas.js';
 import * as usuarios from '../repositories/usuarios.js';
 import * as planos from '../repositories/planos.js';
@@ -48,13 +49,14 @@ const perfil = (u) => ({
 /** Tela "Minha conta": perfil, gamificação, plano, cartões recorrentes, uso de hoje e pedido de upgrade pendente. */
 export async function visaoConta(u) {
   const plano = planoDoUsuario(u);
-  const [uso, pedido, contagem, metasDados, estrelasDados, cartoes] = await Promise.all([
+  const [uso, pedido, contagem, metasDados, estrelasDados, cartoes, iaConfig] = await Promise.all([
     generationQuota(u),
     planos.pendenteDoAluno(u.id),
     contas.contagemEditaisECadernos(u.id),
     obterMetas(u),
     resumoEstrelas(u.id),
     listarCartoesUsuario(u.id),
+    listarConfigIa(u.id),
   ]);
   const g = metasDados.gamificacao || {};
   return {
@@ -79,15 +81,37 @@ export async function visaoConta(u) {
       diasAtivos: g.diasAtivos || 0,
     },
     cartoes,
+    iaConfig,
+    assinatura: {
+      ativa: Boolean(u.assinatura_recorrente),
+      periodicidade: u.assinatura_periodicidade || null,
+      falhas: Number(u.assinatura_falhas || 0),
+      ultimoErro: u.assinatura_ultimo_erro || null,
+    },
     cobrancaConfig: {
       mercadoPagoPublicKey: config.mercadopago.publicKey || null,
       gatewayAtivo: Boolean(config.mercadopago.accessToken),
     },
-    pedidoPendente: pedido ? { ...pedido, planoNome: PLANOS[pedido.plano]?.nome || pedido.plano } : null,
+    pedidoPendente: pedido ? {
+      ...pedido,
+      valor: Number(pedido.valor),
+      valorOriginal: pedido.valor_original != null ? Number(pedido.valor_original) : Number(pedido.valor),
+      descontoEstrelas: Number(pedido.desconto_estrelas || 0),
+      estrelasUsadas: Number(pedido.estrelas_usadas || 0),
+      metodoPagamento: pedido.metodo_pagamento || 'pix',
+      planoNome: PLANOS[pedido.plano]?.nome || pedido.plano,
+    } : null,
   };
 }
 
-export async function atualizarPerfil(user, dados) { return visaoConta(await usuarios.atualizarPerfil(user.id, dados)); }
+export async function atualizarPerfil(user, dados) {
+  let u = await usuarios.atualizarPerfil(user.id, dados);
+  if (typeof dados.assinaturaRecorrente === 'boolean') {
+    await planos.configurarAssinatura(user.id, { ativa: dados.assinaturaRecorrente });
+    u = await usuarios.buscar(user.id);
+  }
+  return visaoConta(u);
+}
 
 /** Confere a senha atual e grava a nova (invalida as outras sessões). Devolve o usuário para renovar a sessão. */
 export async function trocarSenha(user, senhaAtual, novaSenha) {
@@ -104,10 +128,11 @@ export async function trocarAvatar(userId, avatarUrl, avatarKey) {
   return visaoConta(u);
 }
 
-/** Pedido de upgrade: gera Pix via Mercado Pago se configurado, ou cria pedido manual para o admin confirmar. */
-export async function pedirUpgrade(user, plano, periodicidade) {
-  const pedido = await criarPedidoUpgrade(user, plano, periodicidade);
-  return { pedido, conta: await visaoConta(user) };
+/** Pedido de upgrade: aplica estrelas se solicitado e cobra via Cartão salvo ou Pix (ou cria pedido manual). */
+export async function pedirUpgrade(user, plano, periodicidade, opcoes = {}) {
+  const pedido = await criarPedidoUpgrade(user, plano, periodicidade, opcoes);
+  const atualizado = (await usuarios.buscar(user.id)) || user;
+  return { pedido, conta: await visaoConta(atualizado) };
 }
 
 export async function cancelarUpgrade(user) {
