@@ -11,6 +11,13 @@ server {
     server_tokens off;
     client_max_body_size 30m;   # uploads de até 25 MB (UPLOAD_MAX_MB) + campos do formulário
 
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
     # Endereço da API para o front (sem rebuild ao trocar de ambiente)
     location = /config.js {
         default_type application/javascript;
