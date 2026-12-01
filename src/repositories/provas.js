@@ -232,7 +232,7 @@ export const questoesDaProva = (provaId) => many(
 
 export const arquivoDaProva = (id) => one('SELECT file_key, file_name FROM provas WHERE id=$1', [id]);
 
-export const excluir = (id) => one('DELETE FROM provas WHERE id=$1 RETURNING file_key, gabarito_key', [id]);
+export const excluir = (id) => one('DELETE FROM provas WHERE id=$1 RETURNING file_key, gabarito_key, banca, status', [id]);
 
 export const gabaritoEmUso = async (key) => !!(await one('SELECT 1 FROM provas WHERE gabarito_key=$1', [key]));
 

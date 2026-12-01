@@ -2,3 +2,4 @@
 // padrões de cada tarefa: tentativas e prioridade). Nova tarefa com registerJob? Importe o módulo aqui.
 import '../services/provas.js';
 import '../services/feedback.js';
+import '../services/knowledge.js';

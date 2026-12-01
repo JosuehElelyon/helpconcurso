@@ -8,6 +8,7 @@ import { sendPlanoAtivadoEmail } from '../lib/mailer.js';
 import * as provasRepo from '../repositories/provas.js';
 import * as planosRepo from '../repositories/planos.js';
 import * as segurancaRepo from '../repositories/seguranca.js';
+import { agendarReconstrucaoBanca } from './knowledge.js';
 
 export async function listarProvas({ banca, status }) {
   const [rows, counts] = await Promise.all([
@@ -38,6 +39,7 @@ export async function excluirProva(id) {
   if (!p) return;
   await deleteFile(p.file_key);
   if (p.gabarito_key && !(await provasRepo.gabaritoEmUso(p.gabarito_key))) await deleteFile(p.gabarito_key);
+  if (p.status === 'READY') await agendarReconstrucaoBanca(p.banca).catch(() => {});
 }
 
 export const listarDivergencias = () => provasRepo.divergencias();

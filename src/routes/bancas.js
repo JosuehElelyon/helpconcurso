@@ -10,7 +10,8 @@ export const bancasRouter = Router();
 bancasRouter.use(requireAuth);
 
 bancasRouter.get('/', ah(async (_req, res) => {
-  const [countsRows, resumos] = await Promise.all([contagemPorBanca(), getResumoPorBanca()]);
+  const countsRows = await contagemPorBanca();
+  const resumos = await getResumoPorBanca(countsRows.filter((r) => r.n > 0).map((r) => r.banca));
   const counts = Object.fromEntries(countsRows.map((r) => [r.banca, r]));
   const vazio = { caracteristicas: [], padroes: [], pegadinhas: [] };
   const bancas = BANCAS.map((b) => ({
