@@ -171,11 +171,15 @@ test('runText roteia para cliente isolado por usuário com BYOK e ignora teto de
     assert.equal(outB.byok, true);
     assert.equal(fakeCalls[1].auth, `Bearer ${chaveB}`);
 
-    await sleep(80);
-    const logs = await many(
-      `SELECT user_id, provider, byok FROM ai_usage WHERE user_id IN ($1, $2) AND byok = true ORDER BY created_at DESC`,
-      [userA.id, userB.id],
-    );
+    let logs = [];
+    for (let i = 0; i < 20; i++) {
+      logs = await many(
+        `SELECT user_id, provider, byok FROM ai_usage WHERE user_id IN ($1, $2) AND byok = true ORDER BY created_at DESC`,
+        [userA.id, userB.id],
+      );
+      if (logs.length >= 2) break;
+      await sleep(50);
+    }
     assert.equal(logs.length, 2);
   } finally {
     config.ai.mock = prevMock;

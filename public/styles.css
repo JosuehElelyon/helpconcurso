@@ -81,7 +81,7 @@ svg.i.lg{width:26px;height:26px}
 .drawer-open .drawer{transform:none}
 .drawer-head{padding:22px 20px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
 .drawer-head .em{font-size:13px;color:var(--muted);word-break:break-all}
-.drawer nav{padding:10px;display:flex;flex-direction:column;gap:2px;flex:1}
+.drawer nav{padding:10px;display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
 .nav-item{display:flex;align-items:center;gap:12px;padding:12px 12px;border-radius:10px;border:0;background:transparent;text-align:left;font-weight:600;color:var(--ink-2);width:100%}
 .nav-item:hover{background:var(--surface-2);color:var(--ink)}
 .nav-item.on{background:var(--brand-soft);color:var(--brand-ink)}
@@ -516,21 +516,21 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--brand)
    sobre papel quente. Desktop ≥1100px: menu lateral fixo · tablet: menu sanduíche · celular <700px: barra inferior.
    ========================================================= */
 :root{
-  --bg:#F6F5F1; --surface:#FFFFFF; --surface-2:#FAF9F6; --ink:#0E1A2B; --ink-2:#36465A; --muted:#677385;
-  --line:#E3E0D6; --line-2:#EEEBE3;
-  --brand:#0E7A65; --brand-ink:#095443; --brand-soft:#E2F2EC; --brand-2:#14A383;
-  --accent:#F2A62B; --accent-ink:#7A4E0C; --accent-soft:#FDF1DA;
-  --grad-brand:linear-gradient(135deg,#0E7A65 0%,#14A383 100%);
-  --grad-ink:linear-gradient(140deg,#0E1A2B 0%,#173049 100%);
-  --radius:16px; --radius-sm:10px;
-  --shadow:0 1px 2px rgba(14,26,43,.05),0 6px 20px rgba(14,26,43,.05);
-  --shadow-lg:0 18px 48px rgba(14,26,43,.18);
-  --sidebar-w:252px; --header-h:62px;
+  --bg:#EFF3F8; --surface:#FFFFFF; --surface-2:#F6F8FC; --ink:#0F172A; --ink-2:#334155; --muted:#64748B;
+  --line:#DCE3EE; --line-2:#EBF0F7;
+  --brand:#4F46E5; --brand-ink:#3730A3; --brand-soft:#E0E7FF; --brand-2:#7C3AED;
+  --accent:#F59E0B; --accent-ink:#92400E; --accent-soft:#FEF3C7;
+  --grad-brand:linear-gradient(135deg,#4F46E5 0%,#7C3AED 100%);
+  --grad-ink:linear-gradient(135deg,#0F172A 0%,#312E81 100%);
+  --radius:20px; --radius-sm:12px;
+  --shadow:0 2px 6px rgba(15,23,42,.04),0 10px 26px rgba(15,23,42,.05);
+  --shadow-lg:0 18px 48px rgba(15,23,42,.18);
+  --sidebar-w:252px; --header-h:64px;
 }
-::selection{background:#BFE6D9}
-:focus-visible{outline:3px solid rgba(14,122,101,.45);outline-offset:2px;border-radius:8px}
+::selection{background:#C7D2FE}
+:focus-visible{outline:3px solid rgba(79,70,229,.45);outline-offset:2px;border-radius:8px}
 .btn{min-height:44px}
-.btn-primary{background:var(--grad-brand);box-shadow:0 2px 8px rgba(14,122,101,.22)}
+.btn-primary{background:var(--grad-brand);box-shadow:0 4px 12px rgba(79,70,229,.25)}
 .btn-primary:hover{background:var(--brand-ink)}
 .btn-accent{background:var(--accent);color:var(--ink);font-weight:800;box-shadow:0 2px 10px rgba(242,166,43,.3)}
 .btn-accent:hover{background:#F6B751}
@@ -554,17 +554,12 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--brand)
 .plan-chip.p-aprovacao{background:var(--grad-ink);border-color:transparent;color:#FCE7B8}
 .plan-chip.p-gratis:hover{border-color:var(--accent);color:var(--accent-ink)}
 
-/* Layout com menu lateral (desktop) */
+/* Layout Bento com Dock Flutuante Inferior */
 .layout{display:block}
 .sidebar{display:none}
 .tabbar{display:none}
 @media (min-width:1100px){
-  .menu-btn{display:none}
-  .layout{display:grid;grid-template-columns:var(--sidebar-w) 1fr;align-items:start}
-  .sidebar{display:flex;flex-direction:column;position:sticky;top:var(--header-h);height:calc(100vh - var(--header-h));padding:14px 12px;border-right:1px solid var(--line);background:rgba(255,255,255,.55);overflow-y:auto}
-  .sidebar nav{display:flex;flex-direction:column;gap:2px;flex:1}
-  .sidebar-foot{border-top:1px solid var(--line);padding-top:10px}
-  .main{max-width:1120px;padding:30px 32px 80px}
+  .main{max-width:1140px;padding:28px 24px 116px}
 }
 .nav-item{min-height:44px}
 .nav-item.on{background:var(--brand-soft);color:var(--brand-ink);box-shadow:inset 3px 0 0 var(--brand)}
@@ -3065,6 +3060,67 @@ img.avatar{object-fit:cover;display:block;border-radius:50%}
 }
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }
+}
+
+/* ---------- Bento Pulse & Floating Dock Theme ---------- */
+.bento-header{background:rgba(239,243,248,.88);border-bottom:1px solid var(--line)}
+.bento-header .header-in{max-width:1140px;margin:0 auto;padding:10px 24px}
+.logo-mark.bento-logo{background:linear-gradient(135deg,#4F46E5 0%,#EC4899 100%);box-shadow:0 4px 14px rgba(79,70,229,.34);border-radius:12px}
+.streak-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;border:1px solid #FECDD3;background:#FFF1F2;color:#BE123C;font-weight:800;font-size:13px}
+.streak-chip:hover{background:#FFE4E6}
+.toast{bottom:94px}
+
+.bento-dock-wrap{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:35;width:max-content;max-width:calc(100vw - 24px);transition:opacity .2s}
+.bento-dock-wrap.focus-muted{opacity:.68}
+.bento-dock-wrap.focus-muted:hover{opacity:1}
+.tabbar.bento-dock{display:flex;align-items:center;gap:6px;position:static;background:rgba(15,23,42,.95);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px;box-shadow:0 14px 36px rgba(15,23,42,.26)}
+.tabbar.bento-dock button{display:flex;align-items:center;gap:7px;border:0;background:transparent;color:#CBD5E1;font-size:13px;font-weight:700;padding:10px 16px;border-radius:999px;min-height:42px;transition:all .15s ease;white-space:nowrap}
+.tabbar.bento-dock button:hover{color:#fff;background:rgba(255,255,255,.08)}
+.tabbar.bento-dock button.on{background:var(--brand);color:#fff;box-shadow:0 4px 14px rgba(79,70,229,.45)}
+.tabbar.bento-dock button svg.i{width:18px;height:18px}
+
+@media (max-width:699px){
+  .bento-header .header-in{padding:8px 12px}
+  .bento-dock-wrap{left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:none}
+  .tabbar.bento-dock{display:grid;grid-template-columns:repeat(5,1fr);border-radius:20px;padding:5px;gap:2px}
+  .tabbar.bento-dock button{flex-direction:column;gap:2px;padding:7px 2px;font-size:11px;border-radius:14px;min-height:48px}
+  .toast{bottom:86px}
+}
+@media print{.bento-dock-wrap{display:none !important}}
+
+/* Bento Home Mosaic */
+.bento-home-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.bento-home-head .page-sub{margin-bottom:0}
+.bento-quick-actions{display:flex;gap:8px;flex-wrap:wrap}
+.hero.bento-hero{grid-template-columns:1.35fr 1fr;gap:18px;margin-bottom:22px}
+.hero-main.bento-hero-main{background:linear-gradient(135deg,#4F46E5 0%,#6D28D9 62%,#7C3AED 100%);color:#fff;border-radius:24px;padding:26px;box-shadow:0 12px 30px rgba(79,70,229,.22)}
+.hero-main.bento-hero-main .eyebrow{color:#FDE68A}
+.hero-main.bento-hero-main h2{font-family:var(--font);font-weight:800;font-size:26px;letter-spacing:-.02em;color:#fff;max-width:440px}
+.hero-main.bento-hero-main p{color:rgba(255,255,255,.86)}
+.hero-main.bento-hero-main .btn-primary{background:#fff;color:var(--brand-ink);font-weight:800;box-shadow:0 6px 18px rgba(15,23,42,.18);border-radius:999px;padding:11px 20px}
+.hero-main.bento-hero-main .btn-primary:hover{background:#EEF2FF;color:#312E81}
+.bento-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.bento-hero-copy{flex:1;min-width:0}
+.bento-ring-box{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 14px;border-radius:20px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);cursor:pointer;flex:none;transition:transform .15s}
+.bento-ring-box:hover{transform:translateY(-2px);background:rgba(255,255,255,.2)}
+.bento-ring-box text{fill:#fff}
+.bento-ring-lbl{font-size:11.5px;font-weight:800;color:#E0E7FF}
+.bento-hero-foot{display:flex;flex-direction:column;gap:14px;margin-top:auto}
+.bento-stats{gap:14px}
+.bento-tile{text-align:left;border:1.5px solid var(--line);border-radius:20px;padding:16px 18px;transition:transform .15s,border-color .15s,box-shadow .15s;cursor:pointer}
+.bento-tile:hover{transform:translateY(-2px);border-color:var(--brand);box-shadow:0 10px 24px rgba(79,70,229,.1)}
+.bento-tile-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.bento-ico{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none}
+.bento-ico.indigo{background:#EEF2FF;color:#4F46E5}
+.bento-ico.emerald{background:#DCFCE7;color:#15803D}
+.bento-ico.amber{background:#FEF3C7;color:#D97706}
+.bento-ico.rose{background:#FFE4E6;color:#E11D48}
+.banca-tile{border-radius:18px;border:1.5px solid var(--line)}
+.nav-sep{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:12px 12px 4px}
+@media (max-width:900px){
+  .hero.bento-hero{grid-template-columns:1fr}
+  .bento-hero-top{flex-direction:column}
+  .bento-ring-box{align-self:flex-start}
 }
 
 

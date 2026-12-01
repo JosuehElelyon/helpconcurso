@@ -42,7 +42,7 @@ function viewAuth() {
   }
   return `<div class="login">
     <aside class="login-side">
-      <div class="logo"><span class="logo-mark">${ic('logo')}</span><span class="logo-txt">Help<b>Concurso</b></span></div>
+      <div class="logo"><span class="logo-mark bento-logo">${ic('logo')}</span><span class="logo-txt">Help<b>Concurso</b></span></div>
       <div>
         <h1>Transforme seus resumos em questões no estilo da sua banca.</h1>
         <p>Envie seu material de estudo, escolha a banca e treine com questões inéditas feitas a partir do que você estudou.</p>
