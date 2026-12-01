@@ -10,6 +10,7 @@ import { generationQuota } from './quota.js';
 import { criarPedidoUpgrade, obterPedidoPendente, listarCartoesUsuario } from './pagamentos.js';
 import { obterMetas } from './metas.js';
 import { summary as resumoEstrelas } from './stars.js';
+import { listarConfigIa } from './byok.js';
 import * as contas from '../repositories/contas.js';
 import * as usuarios from '../repositories/usuarios.js';
 import * as planos from '../repositories/planos.js';
@@ -48,13 +49,14 @@ const perfil = (u) => ({
 /** Tela "Minha conta": perfil, gamificação, plano, cartões recorrentes, uso de hoje e pedido de upgrade pendente. */
 export async function visaoConta(u) {
   const plano = planoDoUsuario(u);
-  const [uso, pedido, contagem, metasDados, estrelasDados, cartoes] = await Promise.all([
+  const [uso, pedido, contagem, metasDados, estrelasDados, cartoes, iaConfig] = await Promise.all([
     generationQuota(u),
     planos.pendenteDoAluno(u.id),
     contas.contagemEditaisECadernos(u.id),
     obterMetas(u),
     resumoEstrelas(u.id),
     listarCartoesUsuario(u.id),
+    listarConfigIa(u.id),
   ]);
   const g = metasDados.gamificacao || {};
   return {
@@ -79,6 +81,7 @@ export async function visaoConta(u) {
       diasAtivos: g.diasAtivos || 0,
     },
     cartoes,
+    iaConfig,
     assinatura: {
       ativa: Boolean(u.assinatura_recorrente),
       periodicidade: u.assinatura_periodicidade || null,

@@ -7,6 +7,7 @@ import { requireAuth, publicUser, setSession, clearSession } from '../lib/auth.j
 import * as Contas from '../services/contas.js';
 import * as Metas from '../services/metas.js';
 import * as Pagamentos from '../services/pagamentos.js';
+import * as Byok from '../services/byok.js';
 import { summary, redeem } from '../services/stars.js';
 import { resumoHoje } from '../services/atividade.js';
 import { obterDesempenhoCompleto } from '../services/desempenho.js';
@@ -193,6 +194,50 @@ r.delete('/conta/cartoes/:id', ah(async (req, res) => {
   const { id } = parseBody(z.object({ id: z.string().uuid('Identificador de cartão inválido.') }), req.params);
   await Pagamentos.removerCartaoRecorrente(req.user.id, id);
   res.json({ ok: true, conta: await Contas.visaoConta(req.user) });
+}));
+
+// ---------- Minha IA (BYOK — Bring Your Own Key) ----------
+const BYOK_PROVIDER_ENUM = z.enum(Byok.PROVEDORES_BYOK_IDS);
+
+r.get('/ia', ah(async (req, res) => {
+  res.json(await Byok.listarConfigIa(req.user.id));
+}));
+
+r.put('/ia', ah(async (req, res) => {
+  const b = parseBody(z.object({
+    provider: BYOK_PROVIDER_ENUM,
+    apiKey: z.string().trim().min(12, 'Informe uma chave de API válida.').max(512),
+    modeloPreferido: z.string().trim().max(120).optional().nullable(),
+    active: z.boolean().optional().default(true),
+  }), req.body);
+  const out = await Byok.salvarChaveIa(req.user.id, b);
+  res.json({ ...out, conta: await Contas.visaoConta(req.user) });
+}));
+
+r.patch('/ia/:provider', ah(async (req, res) => {
+  const { provider } = parseBody(z.object({ provider: BYOK_PROVIDER_ENUM }), req.params);
+  const b = parseBody(z.object({
+    active: z.boolean().optional(),
+    modeloPreferido: z.string().trim().max(120).optional().nullable(),
+  }).refine((x) => x.active !== undefined || x.modeloPreferido !== undefined, 'Informe a alteração desejada.'), req.body);
+  const out = await Byok.atualizarChaveIa(req.user.id, provider, b);
+  res.json({ ...out, conta: await Contas.visaoConta(req.user) });
+}));
+
+r.post('/ia/testar', ah(async (req, res) => {
+  const b = parseBody(z.object({
+    provider: BYOK_PROVIDER_ENUM,
+    apiKey: z.string().trim().min(12, 'Chave de API inválida.').max(512).optional().nullable(),
+    model: z.string().trim().max(120).optional().nullable(),
+  }), req.body);
+  const out = await Byok.testarChaveIa(req.user.id, b);
+  res.json({ ...out, conta: await Contas.visaoConta(req.user) });
+}));
+
+r.delete('/ia/:provider', ah(async (req, res) => {
+  const { provider } = parseBody(z.object({ provider: BYOK_PROVIDER_ENUM }), req.params);
+  const out = await Byok.removerChaveIa(req.user.id, provider);
+  res.json({ ...out, conta: await Contas.visaoConta(req.user) });
 }));
 
 export default r;

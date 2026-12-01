@@ -1,6 +1,6 @@
 // Front do HelpConcurso — Minha conta.
 // Módulo gerado a partir do antigo public/app.js (item 10); entrada: public/app.js.
-import { ContaPainel, modalCartaoRecorrenteHtml, modalRedefinirSenhaHtml } from './components/ContaPainel.js';
+import { ContaPainel, modalCartaoRecorrenteHtml, modalChaveIaHtml, modalRedefinirSenhaHtml } from './components/ContaPainel.js';
 import { S } from './estado.js';
 import { ic } from './icones.js';
 import { render } from './render.js';
@@ -192,7 +192,7 @@ function ligarConta() {
   on('#btnAbrirModalSenha', 'click', () => {
     S.modal = { title: 'Redefinir senha', html: modalRedefinirSenhaHtml() };
     render();
-    setTimeout(() => $('#sAtual')?.focus(), 40);
+    $('#sAtual')?.focus();
   });
 
   const sf = $('#senhaFormModal');
@@ -218,7 +218,7 @@ function ligarConta() {
       html: modalCartaoRecorrenteHtml(S.conta?.perfil?.name || S.user?.name || ''),
     };
     render();
-    setTimeout(() => $('#ccNum')?.focus(), 40);
+    $('#ccNum')?.focus();
   };
   on('#btnAbrirModalCartao', 'click', abrirModalCartao);
   on('#btnAbrirModalCartaoEmpty', 'click', abrirModalCartao);
@@ -312,6 +312,111 @@ function ligarConta() {
       const res = await api(`/me/conta/cartoes/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.conta) S.conta = res.conta;
       toast('Cartão removido da sua conta.');
+      render();
+    } catch (err) { toast(err.message); }
+  });
+
+  const abrirModalByok = (providerId = '') => {
+    const providers = S.conta?.iaConfig?.providers || [];
+    S.modal = {
+      title: providerId ? 'Atualizar chave de IA' : 'Conectar chave própria de IA (BYOK)',
+      html: modalChaveIaHtml(providers, providerId),
+    };
+    render();
+    $('#byokApiKey')?.focus();
+  };
+  on('#btnAbrirModalIa', 'click', () => abrirModalByok(''));
+  on('[data-byok-edit]', 'click', (e) => abrirModalByok(e.currentTarget.dataset.byokEdit || ''));
+
+  const byokSel = $('#byokProvider');
+  if (byokSel) {
+    byokSel.onchange = () => {
+      const providers = S.conta?.iaConfig?.providers || [];
+      const meta = providers.find((p) => p.id === byokSel.value);
+      if (!meta) return;
+      const keyInp = $('#byokApiKey');
+      const modelInp = $('#byokModel');
+      const hintEl = $('#byokProviderHint');
+      if (keyInp) keyInp.placeholder = meta.placeholder || 'Cole sua API key aqui';
+      if (modelInp) modelInp.placeholder = `Padrão automático (ex.: ${meta.fastModel || 'modelo padrão'})`;
+      if (hintEl) hintEl.textContent = meta.dica || '';
+    };
+  }
+
+  on('#btnTestarByokModal', 'click', async () => {
+    const provider = $('#byokProvider')?.value;
+    const apiKey = ($('#byokApiKey')?.value || '').trim();
+    const model = ($('#byokModel')?.value || '').trim() || null;
+    const statusEl = $('#byokTestStatus');
+    if (!apiKey || apiKey.length < 12) return toast('Cole a chave de API antes de testar.');
+    if (statusEl) statusEl.textContent = 'Testando conexão com o provedor…';
+    try {
+      const res = await api('/me/ia/testar', { method: 'POST', body: { provider, apiKey, model } });
+      if (res.conta) S.conta = res.conta;
+      const r = res.resultado || {};
+      if (r.ok) {
+        if (statusEl) statusEl.innerHTML = `<span style="color:var(--ok)">✓ Conexão validada (${esc(r.model)} · ${r.latenciaMs || 1}ms)${r.mocked ? ' [modo simulado]' : ''}</span>`;
+        toast('Conexão validada com sucesso!');
+      } else {
+        if (statusEl) statusEl.innerHTML = `<span style="color:var(--err)">✗ ${esc(r.error || 'Chave rejeitada pelo provedor.')}</span>`;
+      }
+    } catch (err) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--err)">✗ ${esc(err.message)}</span>`;
+    }
+  });
+
+  const byokForm = $('#byokFormModal');
+  if (byokForm) {
+    byokForm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const provider = $('#byokProvider')?.value;
+      const apiKey = ($('#byokApiKey')?.value || '').trim();
+      const modeloPreferido = ($('#byokModel')?.value || '').trim() || null;
+      const active = !!$('#byokActive')?.checked;
+      if (apiKey.length < 12) return toast('Informe uma chave de API válida (mínimo 12 caracteres).');
+      const btn = $('#btnSalvarByokModal');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner sm"></span> Salvando…'; }
+      try {
+        const res = await api('/me/ia', { method: 'PUT', body: { provider, apiKey, modeloPreferido, active } });
+        if (res.conta) S.conta = res.conta;
+        S.modal = null;
+        toast('Chave de IA criptografada e salva!');
+        render();
+      } catch (err) {
+        toast(err.message || 'Não foi possível salvar a chave.');
+        if (btn) { btn.disabled = false; btn.innerHTML = `${ic('check', 'sm')} Salvar chave`; }
+      }
+    };
+  }
+
+  on('[data-byok-toggle]', 'click', async (e) => {
+    const provider = e.currentTarget.dataset.byokToggle;
+    const active = e.currentTarget.dataset.byokNext === '1';
+    try {
+      const res = await api(`/me/ia/${encodeURIComponent(provider)}`, { method: 'PATCH', body: { active } });
+      if (res.conta) S.conta = res.conta;
+      toast(active ? 'Chave própria ativada.' : 'Chave própria pausada.');
+      render();
+    } catch (err) { toast(err.message); }
+  });
+
+  on('[data-byok-test]', 'click', async (e) => {
+    const provider = e.currentTarget.dataset.byokTest;
+    try {
+      const res = await api('/me/ia/testar', { method: 'POST', body: { provider } });
+      if (res.conta) S.conta = res.conta;
+      const r = res.resultado || {};
+      toast(r.ok ? `Conexão com ${provider} validada (${r.model})!` : `Falha no teste: ${r.error || 'chave inválida'}`);
+      render();
+    } catch (err) { toast(err.message); }
+  });
+
+  on('[data-byok-del]', 'click', async (e) => {
+    const provider = e.currentTarget.dataset.byokDel;
+    try {
+      const res = await api(`/me/ia/${encodeURIComponent(provider)}`, { method: 'DELETE' });
+      if (res.conta) S.conta = res.conta;
+      toast('Chave removida da sua conta.');
       render();
     } catch (err) { toast(err.message); }
   });

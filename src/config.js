@@ -70,6 +70,7 @@ export const config = {
   // usado nos limites de requisição: valor maior que o real deixa o cliente falsificar o IP pelo X-Forwarded-For.
   trustProxy: num('TRUST_PROXY', 1),
   jwtSecret: env('JWT_SECRET'),
+  byokSecret: env('BYOK_SECRET'),
   databaseUrl: env('DATABASE_URL'),
   databaseSsl: bool('DATABASE_SSL', false),
   adminEmails: list('ADMIN_EMAILS'),

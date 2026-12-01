@@ -44,7 +44,7 @@ export function costUsd(model, inputTokens, outputTokens, cacheTokens = 0, batch
 async function somarGastoUsd(filtroSql = '') {
   const rows = await many(`SELECT provider, model, batch, coalesce(sum(input_tokens),0)::bigint AS ent, coalesce(sum(output_tokens),0)::bigint AS sai, coalesce(sum(cache_read_tokens),0)::bigint AS cache, coalesce(sum(cache_write_tokens),0)::bigint AS escrita
                            FROM ai_usage
-                           WHERE provider <> 'mock' ${filtroSql}
+                           WHERE provider <> 'mock' AND coalesce(byok, false) = false ${filtroSql}
                            GROUP BY provider, model, batch`);
   return rows.reduce((acc, r) => acc + costUsd(r.model, r.ent, r.sai, r.cache, r.batch, r.provider, r.escrita), 0);
 }

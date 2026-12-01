@@ -10,7 +10,7 @@ export const usoDeIA = (dias) => many(
           coalesce(sum(input_tokens),0)::bigint AS entrada, coalesce(sum(output_tokens),0)::bigint AS saida,
           coalesce(sum(cache_read_tokens),0)::bigint AS cache, coalesce(sum(cache_write_tokens),0)::bigint AS cache_escrita,
           round(avg(duration_ms))::int AS ms_medio
-   FROM ai_usage WHERE created_at > now() - ($1 || ' days')::interval AND provider <> 'mock'
+   FROM ai_usage WHERE created_at > now() - ($1 || ' days')::interval AND provider <> 'mock' AND coalesce(byok, false) = false
    GROUP BY task, provider, model, batch ORDER BY task, batch`, [periodo(dias)]);
 
 /** Quantas vezes cada funcionalidade foi usada no período (para custo médio por uso). Simulados da IA simulada (mock) não contam. */
