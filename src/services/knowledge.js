@@ -2,9 +2,11 @@
 // Só entram provas READY e questões que passaram na varredura de segurança (flagged = false).
 import crypto from 'node:crypto';
 import * as conhecimentoRepo from '../repositories/conhecimento.js';
+import * as feedbackRepo from '../repositories/feedback.js';
 import { COMANDOS, PEGADINHAS } from '../lib/cobranca.js';
 import { BANCA } from '../lib/bancas.js';
 import { enqueue, registerJob } from '../jobs/queue.js';
+import { scanText, SEV } from '../security/text-scan.js';
 
 // Ordem dos exemplos: varia por dia, mas é a mesma para todos os alunos no dia (system estável → cache do provedor)
 const diaBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -23,6 +25,36 @@ const resumoDeAnalises = (an) => ({
 });
 
 const fmtContagens = (rows, vocab) => rows.map((r) => `${vocab ? vocab[r.k] || r.k : r.k} (${r.n} questões)`);
+
+const textoSeguro = (s) => !s || SEV[scanText(String(s)).severity] < SEV.medium;
+
+async function coletarAprendizadoFeedback(banca, materia, userId) {
+  try {
+    const rows = await feedbackRepo.aprendizadoPorBanca({ banca, materia: materia || null, userId: userId || null });
+    const exemplosPositivos = [];
+    const exemplosEvitar = [];
+    for (const r of rows) {
+      if (r.tipo === 'positivo') {
+        const alts = Array.isArray(r.alternativas) ? r.alternativas : [];
+        if (!r.enunciado || !textoSeguro([r.enunciado, ...alts].join('\n'))) continue;
+        exemplosPositivos.push({
+          materia: r.materia || materia || '',
+          enunciado: String(r.enunciado).slice(0, 1200),
+          alternativas: alts.slice(0, 5).map((a) => String(a).slice(0, 300)),
+          gabarito: r.gabarito || '',
+        });
+      } else if (r.tipo === 'evitar' && r.explicacao && textoSeguro(r.explicacao) && textoSeguro(r.enunciado)) {
+        const mat = r.materia ? `[${r.materia}] ` : '';
+        const ctx = r.enunciado ? ` (trecho: "${String(r.enunciado).slice(0, 120).replace(/\s+/g, ' ').trim()}...")` : '';
+        exemplosEvitar.push(`${mat}${String(r.explicacao).slice(0, 260).trim()}${ctx}`);
+      }
+    }
+    return { exemplosPositivos, exemplosEvitar };
+  } catch (e) {
+    console.warn('[conhecimento] aprendizado de feedback indisponível:', e.message);
+    return { exemplosPositivos: [], exemplosEvitar: [] };
+  }
+}
 
 const formatarPadroes = (rows) => (rows || []).map((r) => {
   const local = [r.materia, r.topico].filter(Boolean).join(' · ');
@@ -155,12 +187,13 @@ export async function getResumoPorBanca(bancasComProvas = null) {
   return out;
 }
 
-export async function getKnowledge(banca, materia, nExemplos = 6, editalId = null, assunto = '', provaIds = []) {
+export async function getKnowledge(banca, materia, nExemplos = 6, editalId = null, assunto = '', provaIds = [], userId = null) {
   const pIds = Array.isArray(provaIds) ? provaIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id)) : [];
-  const [perfil, padroesRows, exemplos] = await Promise.all([
+  const [perfil, padroesRows, exemplos, feedback] = await Promise.all([
     conhecimentoRepo.buscarPerfilParaContexto(banca, materia || ''),
     conhecimentoRepo.padroesConsolidados(banca, materia || null, 5),
     selecionarExemplos(banca, materia, nExemplos, editalId, assunto, pIds),
+    nExemplos > 0 ? coletarAprendizadoFeedback(banca, materia, userId) : Promise.resolve({ exemplosPositivos: [], exemplosEvitar: [] }),
   ]);
 
   if (perfil) {
@@ -177,6 +210,8 @@ export async function getKnowledge(banca, materia, nExemplos = 6, editalId = nul
       comandosReais: perfil.comandos_reais || [],
       dispositivosReais: perfil.dispositivos_reais || [],
       padroesCobranca: formatarPadroes(padroesRows),
+      exemplosPositivos: feedback.exemplosPositivos,
+      exemplosEvitar: feedback.exemplosEvitar,
       exemplos,
     };
   }
@@ -208,6 +243,8 @@ export async function getKnowledge(banca, materia, nExemplos = 6, editalId = nul
     comandosReais: comandosRotulados,
     dispositivosReais: dispositivosRotulados,
     padroesCobranca: formatarPadroes(padroesRows),
+    exemplosPositivos: feedback.exemplosPositivos,
+    exemplosEvitar: feedback.exemplosEvitar,
     exemplos,
   };
 }

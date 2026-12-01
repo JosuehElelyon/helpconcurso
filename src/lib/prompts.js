@@ -30,9 +30,16 @@ ${untrusted('MATERIAL DO ALUNO', text.slice(0, 8000))}`,
 export function promptGenerate(p) {
   const b = BANCA[p.banca], k = p.knowledge, ce = b.formato === 'ce';
   const list = (title, arr) => (arr.length ? `\n${title}:\n${arr.map((s) => '- ' + s).join('\n')}` : '');
+  const fmtExemplos = (arr) => arr.map((e, i) => `Exemplo ${i + 1} (${e.materia || '—'}):\n${e.enunciado}${(e.alternativas || []).length ? '\n' + e.alternativas.map((a, j) => `${LET[j]}) ${a}`).join('\n') : ''}${e.gabarito ? `\nGabarito: ${e.gabarito}` : ''}`).join('\n\n');
   const exemplos = k.exemplos.length
-    ? untrusted('QUESTÕES REAIS DE PROVAS ANTERIORES DA BANCA (exemplos de estilo)', k.exemplos.map((e, i) => `Exemplo ${i + 1} (${e.materia || '—'}):\n${e.enunciado}${(e.alternativas || []).length ? '\n' + e.alternativas.map((a, j) => `${LET[j]}) ${a}`).join('\n') : ''}${e.gabarito ? `\nGabarito: ${e.gabarito}` : ''}`).join('\n\n'))
+    ? untrusted('QUESTÕES REAIS DE PROVAS ANTERIORES DA BANCA (exemplos de estilo)', fmtExemplos(k.exemplos))
     : '(nenhuma prova anterior cadastrada ainda — use o perfil base da banca)';
+  const exemplosBons = (k.exemplosPositivos || []).length
+    ? `\n\n${untrusted('REFERÊNCIAS BEM AVALIADAS PELOS ALUNOS (mantenha este nível de clareza e rigor)', fmtExemplos(k.exemplosPositivos))}`
+    : '';
+  const errosEvitar = (k.exemplosEvitar || []).length
+    ? `\n\n${untrusted('ERROS CONFIRMADOS EM GERAÇÕES ANTERIORES — NÃO REPITA', k.exemplosEvitar.map((x) => '- ' + x).join('\n'))}`
+    : '';
   const system = `Você é um elaborador de questões de concursos públicos, especialista no estilo da banca ${b.nome} (${b.full}).
 
 PERFIL DA BANCA ${b.nome}:
@@ -56,7 +63,7 @@ TÉCNICA DE ELABORAÇÃO (é o que separa questão de banca de cópia da lei):
 - Antes de responder, confira cada questão: só UMA alternativa pode ser defensável. Em comandos como "necessariamente verdadeiro" ou "conclui-se", verifique se outra alternativa também decorre logicamente (ex.: uma disjunção implicada pela conjunção) — se decorrer, reescreva.
 
 Use os exemplos abaixo só para imitar estilo, extensão e tipo de raciocínio — NUNCA copie o conteúdo deles.
-${exemplos}`;
+${exemplos}${exemplosBons}${errosEvitar}`;
   const formato = ce
     ? 'Formato CEBRASPE: cada questão é um ITEM (assertiva) para julgar CERTO ou ERRADO. Quando fizer sentido, agrupe itens a partir de uma situação hipotética curta repetida no início do enunciado. Distribua os gabaritos de forma equilibrada (cerca de metade C, metade E). "alternativas" deve ser [] e "gabarito" deve ser "C" ou "E".'
     : 'Formato múltipla escolha com EXATAMENTE 5 alternativas (A a E) e apenas UMA correta. "alternativas" é uma lista de 5 textos SEM a letra no início. "gabarito" é a letra correta ("A" a "E"). Varie a posição da alternativa correta.';
@@ -321,7 +328,7 @@ DIRETRIZES DA BATERIA DE REVANCHE:
 5. Em cada questão preencha "pegadinha" explicando o detalhe sutil que o aluno precisa prestar atenção.
 
 Use como referência de estilo:
-${exemplos}`;
+${exemplos}${(k.exemplosEvitar || []).length ? `\n\n${untrusted('ERROS CONFIRMADOS — NÃO REPITA', k.exemplosEvitar.map((x) => '- ' + x).join('\n'))}` : ''}`;
 
   const formato = ce
     ? 'Formato CEBRASPE: cada questão é um ITEM (assertiva) para julgar CERTO ou ERRADO. "alternativas" deve ser [] e "gabarito" deve ser "C" ou "E".'
